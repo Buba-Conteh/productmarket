@@ -64,6 +64,10 @@ final class CreatorCampaignController extends Controller
 
         $campaign = $this->campaignService->loadFullCampaign($campaign);
 
+        // Creators only need the escrow status for the "Escrow funded" badge —
+        // never the Stripe payment intent / refund IDs or the held totals.
+        $campaign->escrowTransaction?->setVisible(['id', 'campaign_id', 'status']);
+
         $creatorProfile = $request->user()->creatorProfile;
         $hasApplied = false;
         $hasEntry = false;

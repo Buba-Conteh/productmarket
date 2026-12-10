@@ -66,6 +66,13 @@ return [
     |--------------------------------------------------------------------------
     */
 
+    /*
+    | Master switch for Creator Pro. When false, creators can't subscribe and
+    | every creator gets Pro access for free. Existing paid subscriptions are
+    | left untouched in Stripe — cancel them there if needed.
+    */
+    'creator_subscriptions_enabled' => (bool) env('CREATOR_SUBSCRIPTIONS_ENABLED', true),
+
     'creator_plans' => [
         'free' => [
             'name' => 'Free',
@@ -73,11 +80,12 @@ return [
             'annual_price' => 0,
             'stripe_monthly' => null,
             'stripe_annual' => null,
-            'entry_limit' => 2, // per month
+            'entry_limit' => null, // unlimited — submissions are a volume game for new creators
             'features' => [
-                'Browse campaigns',
-                'Up to 2 entries per month',
-                'Basic profile',
+                'Browse all campaigns',
+                'Unlimited entries',
+                'Shareable media kit',
+                'Public creator profile',
             ],
         ],
         'pro' => [
@@ -88,8 +96,7 @@ return [
             'stripe_annual' => env('STRIPE_CREATOR_PRO_ANNUAL'),
             'entry_limit' => null, // unlimited
             'features' => [
-                'Unlimited entries',
-                'Media kit',
+                'Everything in Free',
                 'Priority discovery in search',
                 'Verified badge',
                 'Advanced earnings dashboard',

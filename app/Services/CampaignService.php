@@ -398,7 +398,18 @@ final class CampaignService
     {
         $query = Campaign::query()
             ->where('status', 'active')
-            ->with(['brand', 'platforms', 'contentTypes'])
+            ->with([
+                'brand',
+                'platforms',
+                'contentTypes',
+                // Pay details drive the card's prize/budget and net-pay lines.
+                'contestDetails',
+                'rippleDetails',
+                'pitchDetails',
+                // Status only — powers the "Escrow funded" badge without
+                // exposing Stripe IDs or amounts to creators.
+                'escrowTransaction:id,campaign_id,status',
+            ])
             ->withCount('entries');
 
         if (! empty($filters['type'])) {

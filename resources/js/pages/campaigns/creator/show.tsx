@@ -16,6 +16,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useState } from 'react';
+import { CreatorTakeHomeCard } from '@/components/campaigns/creator-take-home-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -433,6 +434,8 @@ export default function CreatorCampaignShow({
 
                     {/* Sidebar */}
                     <div className="space-y-4">
+                        <CreatorTakeHomeCard campaign={campaign} />
+
                         {/* CTA */}
                         <Card>
                             <CardContent className="space-y-4 pt-6">

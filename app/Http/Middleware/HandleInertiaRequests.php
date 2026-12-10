@@ -61,6 +61,11 @@ class HandleInertiaRequests extends Middleware
                 $billing = $role === 'brand'
                     ? ['plan' => $status['plan_key'] ?? null, 'subscribed' => $status['is_active'] ?? false]
                     : ['plan' => $status['plan_key'] ?? 'free', 'subscribed' => $status['is_active'] ?? true];
+
+                // Creator Pro switched off → every creator is on Pro for free.
+                if ($role === 'creator' && ! config('billing.creator_subscriptions_enabled', true)) {
+                    $billing = ['plan' => 'pro', 'subscribed' => true];
+                }
             }
         }
 

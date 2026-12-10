@@ -76,7 +76,10 @@ function formatCurrency(value: string | number | null | undefined): string {
 }
 
 function formatBytes(bytes: number): string {
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024) {
+        return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -156,7 +159,10 @@ export default function SubmitEntry({
 
     function handleVideoChange(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0] ?? null;
-        if (!file) return;
+
+        if (!file) {
+            return;
+        }
 
         if (file.size > upload.maxBytes) {
             setErrors((prev) => ({
@@ -172,6 +178,7 @@ export default function SubmitEntry({
         setErrors((prev) => {
             const next = { ...prev };
             delete next.video;
+
             return next;
         });
 
@@ -182,9 +189,16 @@ export default function SubmitEntry({
     function removeVideo() {
         setVideoFile(null);
         setUploadedRef(null);
-        if (videoPreview) URL.revokeObjectURL(videoPreview);
+
+        if (videoPreview) {
+            URL.revokeObjectURL(videoPreview);
+        }
+
         setVideoPreview(null);
-        if (videoInputRef.current) videoInputRef.current.value = '';
+
+        if (videoInputRef.current) {
+            videoInputRef.current.value = '';
+        }
     }
 
     function buildFormData(
@@ -207,18 +221,30 @@ export default function SubmitEntry({
             data.append('existing_video', entry.video_url);
         }
 
-        if (form.video_duration_sec)
+        if (form.video_duration_sec) {
             data.append('video_duration_sec', form.video_duration_sec);
-        if (form.caption) data.append('caption', form.caption);
+        }
+
+        if (form.caption) {
+            data.append('caption', form.caption);
+        }
+
         form.tags.forEach((t) => data.append('tags[]', t));
-        if (form.content_type_id)
+
+        if (form.content_type_id) {
             data.append('content_type_id', form.content_type_id);
+        }
+
         form.platform_ids.forEach((id) => data.append('platform_ids[]', id));
 
         if (campaign.type === 'pitch') {
-            if (form.proposed_bid)
+            if (form.proposed_bid) {
                 data.append('proposed_bid', form.proposed_bid);
-            if (form.pitch_text) data.append('pitch_text', form.pitch_text);
+            }
+
+            if (form.pitch_text) {
+                data.append('pitch_text', form.pitch_text);
+            }
         }
 
         return data;

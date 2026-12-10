@@ -23,6 +23,10 @@ final class RoleSelectionController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        if ($user->hasRole('admin') && ! $user->hasSelectedRole()) {
+            return redirect()->route('admin.dashboard');
+        }
+
         if ($user->hasSelectedRole()) {
             return redirect()->route('dashboard');
         }
@@ -44,6 +48,10 @@ final class RoleSelectionController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
+        if ($user->hasRole('admin') && ! $user->hasSelectedRole()) {
+            return redirect()->route('admin.dashboard');
+        }
 
         if ($user->hasSelectedRole()) {
             return redirect()->route('dashboard');

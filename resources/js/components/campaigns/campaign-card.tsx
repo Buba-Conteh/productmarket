@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Calendar, CheckCircle2, Clock, DollarSign, Users } from 'lucide-react';
 import { CampaignThumbnail } from '@/components/campaigns/campaign-thumbnail';
+import { EscrowFundedBadge } from '@/components/campaigns/escrow-funded-badge';
 import { Badge } from '@/components/ui/badge';
 import {
     Card,
@@ -10,6 +11,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { campaignTypeLabel } from '@/lib/campaign-type';
+import { isEscrowFunded, takeHomeHeadline } from '@/lib/creator-pay';
 import { cn } from '@/lib/utils';
 import type { Campaign } from '@/types';
 
@@ -113,12 +115,17 @@ export function CampaignCard({
                     className="h-40"
                     topOverlay={
                         <>
-                            <Badge
-                                variant="secondary"
-                                className="border-0 bg-black/50 text-white capitalize backdrop-blur-sm hover:bg-black/50"
-                            >
-                                {campaignTypeLabel(campaign.type)}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1">
+                                <Badge
+                                    variant="secondary"
+                                    className="border-0 bg-black/50 text-white capitalize backdrop-blur-sm hover:bg-black/50"
+                                >
+                                    {campaignTypeLabel(campaign.type)}
+                                </Badge>
+                                {isEscrowFunded(campaign) && (
+                                    <EscrowFundedBadge />
+                                )}
+                            </div>
                             <EntryStatusBadge
                                 campaignId={campaign.id}
                                 campaignType={campaign.type}
@@ -157,6 +164,11 @@ export function CampaignCard({
                             {formatDate(campaign.deadline)}
                         </span>
                     </div>
+                    {takeHomeHeadline(campaign) && (
+                        <p className="mt-2 text-xs font-medium text-green-600">
+                            {takeHomeHeadline(campaign)}
+                        </p>
+                    )}
                     {campaign.platforms && campaign.platforms.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
                             {campaign.platforms.map((p) => (

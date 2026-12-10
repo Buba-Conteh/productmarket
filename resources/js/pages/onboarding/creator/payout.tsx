@@ -39,6 +39,8 @@ type Profile = {
 type Props = {
     profile: Profile;
     plans: Record<string, Plan>;
+    /** False when CREATOR_SUBSCRIPTIONS_ENABLED is off — Pro is free for all. */
+    subscriptionsEnabled?: boolean;
 };
 
 function formatPrice(cents: number): string {
@@ -145,7 +147,11 @@ function StripeConnectSection({ profile }: { profile: Profile }) {
     );
 }
 
-export default function CreatorPayout({ profile, plans }: Props) {
+export default function CreatorPayout({
+    profile,
+    plans,
+    subscriptionsEnabled = true,
+}: Props) {
     const [interval, setInterval] = useState<'monthly' | 'annual'>('monthly');
     const [loading, setLoading] = useState(false);
 
@@ -216,7 +222,7 @@ export default function CreatorPayout({ profile, plans }: Props) {
                 <StripeConnectSection profile={profile} />
 
                 {/* Plan comparison */}
-                {proPlan && (
+                {subscriptionsEnabled && proPlan && (
                     <div className="space-y-3">
                         <p className="text-sm font-medium">Choose your plan</p>
 
@@ -305,7 +311,9 @@ export default function CreatorPayout({ profile, plans }: Props) {
                     onClick={complete}
                     className="w-full text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
                 >
-                    Continue with free plan
+                    {subscriptionsEnabled
+                        ? 'Continue with free plan'
+                        : 'Continue to dashboard'}
                 </button>
             </div>
         </>

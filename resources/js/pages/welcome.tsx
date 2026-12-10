@@ -19,8 +19,10 @@ import { login, register } from '@/routes';
 
 export default function Welcome({
     canRegister = true,
+    creatorSubscriptionsEnabled = true,
 }: {
     canRegister?: boolean;
+    creatorSubscriptionsEnabled?: boolean;
 }) {
     const { auth } = usePage().props;
     const user = (auth as { user?: { name: string } }).user;
@@ -193,7 +195,9 @@ export default function Welcome({
                         <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
                             {canRegister && (
                                 <Link
-                                    href={register.url({ query: { role: 'brand' } })}
+                                    href={register.url({
+                                        query: { role: 'brand' },
+                                    })}
                                     className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-7 py-3.5 text-base font-semibold text-white shadow-lg shadow-orange-500/30 transition-all hover:bg-orange-600 hover:shadow-orange-500/40"
                                 >
                                     Launch a campaign
@@ -202,7 +206,9 @@ export default function Welcome({
                             )}
                             {canRegister && (
                                 <Link
-                                    href={register.url({ query: { role: 'creator' } })}
+                                    href={register.url({
+                                        query: { role: 'creator' },
+                                    })}
                                     className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-7 py-3.5 text-base font-semibold text-white backdrop-blur transition-all hover:border-white/30 hover:bg-white/10"
                                 >
                                     Join as creator
@@ -752,32 +758,49 @@ export default function Welcome({
                                 Creator plans
                             </h3>
                             <div className="grid gap-4 sm:grid-cols-2">
-                                {[
-                                    {
-                                        name: 'Free',
-                                        price: '$0',
-                                        desc: 'Browse and apply',
-                                        features: [
-                                            'Browse all campaigns',
-                                            'Up to 2 entries per month',
-                                            'Basic profile',
-                                        ],
-                                        highlight: false,
-                                    },
-                                    {
-                                        name: 'Creator Pro',
-                                        price: '$9',
-                                        desc: 'Unlimited entries',
-                                        features: [
-                                            'Unlimited entries',
-                                            'Shareable media kit',
-                                            'Priority discovery in search',
-                                            'Verified badge',
-                                            'Advanced earnings dashboard',
-                                        ],
-                                        highlight: true,
-                                    },
-                                ].map(
+                                {(creatorSubscriptionsEnabled
+                                    ? [
+                                          {
+                                              name: 'Free',
+                                              price: '$0',
+                                              desc: 'Browse and enter',
+                                              features: [
+                                                  'Browse all campaigns',
+                                                  'Unlimited entries',
+                                                  'Shareable media kit',
+                                                  'Public creator profile',
+                                              ],
+                                              highlight: false,
+                                          },
+                                          {
+                                              name: 'Creator Pro',
+                                              price: '$9',
+                                              desc: 'Stand out to brands',
+                                              features: [
+                                                  'Everything in Free',
+                                                  'Priority discovery in search',
+                                                  'Verified badge',
+                                                  'Advanced earnings dashboard',
+                                              ],
+                                              highlight: true,
+                                          },
+                                      ]
+                                    : [
+                                          {
+                                              name: 'Creator',
+                                              price: '$0',
+                                              desc: 'Everything included, free',
+                                              features: [
+                                                  'Browse all campaigns',
+                                                  'Unlimited entries',
+                                                  'Shareable media kit',
+                                                  'Priority discovery in search',
+                                                  'Advanced earnings dashboard',
+                                              ],
+                                              highlight: true,
+                                          },
+                                      ]
+                                ).map(
                                     ({
                                         name,
                                         price,
@@ -857,14 +880,18 @@ export default function Welcome({
                         {canRegister && (
                             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
                                 <Link
-                                    href={register.url({ query: { role: 'brand' } })}
+                                    href={register.url({
+                                        query: { role: 'brand' },
+                                    })}
                                     className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-8 py-3.5 text-base font-semibold text-white transition-colors hover:bg-orange-600"
                                 >
                                     I'm a brand
                                     <ArrowRight className="size-4" />
                                 </Link>
                                 <Link
-                                    href={register.url({ query: { role: 'creator' } })}
+                                    href={register.url({
+                                        query: { role: 'creator' },
+                                    })}
                                     className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-8 py-3.5 text-base font-semibold text-white transition-colors hover:bg-white/5"
                                 >
                                     I'm a creator

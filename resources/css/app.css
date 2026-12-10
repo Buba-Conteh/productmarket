@@ -187,18 +187,22 @@
     color: var(--primary-foreground);
 }
 
-.driver-popover.trendko-tour .driver-popover-arrow-side-left.driver-popover-arrow {
+.driver-popover.trendko-tour
+    .driver-popover-arrow-side-left.driver-popover-arrow {
     border-left-color: var(--popover);
 }
 
-.driver-popover.trendko-tour .driver-popover-arrow-side-right.driver-popover-arrow {
+.driver-popover.trendko-tour
+    .driver-popover-arrow-side-right.driver-popover-arrow {
     border-right-color: var(--popover);
 }
 
-.driver-popover.trendko-tour .driver-popover-arrow-side-top.driver-popover-arrow {
+.driver-popover.trendko-tour
+    .driver-popover-arrow-side-top.driver-popover-arrow {
     border-top-color: var(--popover);
 }
 
-.driver-popover.trendko-tour .driver-popover-arrow-side-bottom.driver-popover-arrow {
+.driver-popover.trendko-tour
+    .driver-popover-arrow-side-bottom.driver-popover-arrow {
     border-bottom-color: var(--popover);
 }
