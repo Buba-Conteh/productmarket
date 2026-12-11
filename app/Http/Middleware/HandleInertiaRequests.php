@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ContestWinnerWindowService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -87,6 +88,24 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
             ],
             'unreadNotifications' => $unreadCount,
+            'pendingWinnerSelection' => fn () => $this->pendingWinnerSelection($request),
         ];
+    }
+
+    /**
+     * The ended contest a brand still has to pick a winner for, shown as a
+     * banner on every page (deadline enforcement only).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function pendingWinnerSelection(Request $request): ?array
+    {
+        $brand = $request->user()?->brandProfile;
+
+        if (! config('features.deadline_enforcement') || $brand === null) {
+            return null;
+        }
+
+        return app(ContestWinnerWindowService::class)->bannerFor($brand);
     }
 }

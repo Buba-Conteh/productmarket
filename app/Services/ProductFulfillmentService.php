@@ -1,0 +1,640 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\Campaign;
+use App\Models\CampaignProductPolicy;
+use App\Models\CreatorProfile;
+use App\Models\Entry;
+use App\Models\PlatformSetting;
+use App\Models\ProductFulfillment;
+use App\Models\ProductFulfillmentEvent;
+use App\Models\User;
+use App\Notifications\ProductFulfillmentUpdated;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Brand-shipped product samples (slice 1): request → approve → address →
+ * ship → receive → submit content → brand accepts content.
+ *
+ * No money moves here. Arrangement, shipment and content acceptance are
+ * tracked independently, and every change is written to the event log.
+ */
+final readonly class ProductFulfillmentService
+{
+    /**
+     * Create, update or remove a campaign's product policy. Only draft
+     * campaigns can change their product offer — once published, creators
+     * may already have accepted the terms.
+     *
+     * @param  array<string, mixed>|null  $data
+     */
+    public function syncPolicy(Campaign $campaign, ?array $data): void
+    {
+        if ($data === null || $campaign->status !== 'draft') {
+            return;
+        }
+
+        if (! filter_var($data['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            if (! $campaign->productFulfillments()->exists()) {
+                $campaign->productPolicy()->delete();
+            }
+
+            return;
+        }
+
+        $countries = array_values(array_unique(array_map(
+            static fn (string $code): string => strtoupper($code),
+            $data['eligible_countries'] ?? [],
+        )));
+
+        $campaign->productPolicy()->updateOrCreate(
+            ['campaign_id' => $campaign->id],
+            [
+                'fulfillment_method' => CampaignProductPolicy::METHOD_BRAND_SHIPS,
+                'product_name' => $data['product_name'],
+                'product_description' => $data['product_description'] ?? null,
+                'product_url' => $data['product_url'] ?? null,
+                'product_value' => $data['product_value'] ?? null,
+                'variant_notes' => $data['variant_notes'] ?? null,
+                'eligible_countries' => $countries === [] ? null : $countries,
+                'max_units' => $data['max_units'] ?? null,
+                // Platform rule (admin settings), recorded for reference only.
+                'content_days_after_receipt' => PlatformSetting::current()->days('content_delivery_days'),
+            ],
+        );
+    }
+
+    /**
+     * Creator asks for the product, accepting the terms shown to them.
+     */
+    public function request(CreatorProfile $creator, Campaign $campaign, ?string $note): ProductFulfillment
+    {
+        $policy = $campaign->productPolicy;
+
+        abort_unless($policy !== null, 404, 'This campaign does not include a product.');
+        abort_unless($campaign->status === 'active', 403, 'This campaign is not accepting product requests.');
+
+        if ($campaign->type === 'pitch') {
+            $approved = $campaign->applications()
+                ->where('creator_profile_id', $creator->id)
+                ->where('status', 'approved')
+                ->exists();
+            abort_unless($approved, 403, 'Your Pitch application must be approved before you request the product.');
+        }
+
+        $exists = ProductFulfillment::where('campaign_id', $campaign->id)
+            ->where('creator_profile_id', $creator->id)
+            ->exists();
+        abort_if($exists, 409, 'You have already requested this product.');
+
+        $fulfillment = DB::transaction(function () use ($creator, $campaign, $policy, $note): ProductFulfillment {
+            $fulfillment = ProductFulfillment::create([
+                'campaign_id' => $campaign->id,
+                'creator_profile_id' => $creator->id,
+                'method' => $policy->fulfillment_method,
+                'status' => ProductFulfillment::STATUS_REQUESTED,
+                'shipment_status' => ProductFulfillment::SHIPMENT_AWAITING_ADDRESS,
+                'terms' => $policy->termsSnapshot(),
+                'request_note' => $note,
+                'terms_accepted_at' => now(),
+            ]);
+
+            $this->log($fulfillment, $creator->user, 'requested');
+
+            return $fulfillment;
+        });
+
+        $this->notifyBrand($fulfillment, 'requested');
+
+        return $fulfillment;
+    }
+
+    /**
+     * Brand hires the creator for the product. Locks the policy row so two
+     * approvals can never hand out the same last unit.
+     */
+    public function approve(ProductFulfillment $fulfillment, User $brandUser): ProductFulfillment
+    {
+        DB::transaction(function () use ($fulfillment, $brandUser): void {
+            $policy = CampaignProductPolicy::where('campaign_id', $fulfillment->campaign_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $fulfillment->refresh();
+            abort_unless(
+                $fulfillment->status === ProductFulfillment::STATUS_REQUESTED,
+                409,
+                'This request has already been reviewed.',
+            );
+
+            if ($policy->max_units !== null) {
+                $allocated = ProductFulfillment::where('campaign_id', $fulfillment->campaign_id)
+                    ->where('status', ProductFulfillment::STATUS_APPROVED)
+                    ->count();
+                abort_if($allocated >= $policy->max_units, 422, 'All product units for this campaign are already allocated.');
+            }
+
+            $fulfillment->update([
+                'status' => ProductFulfillment::STATUS_APPROVED,
+                'approved_at' => now(),
+                'approved_by_user_id' => $brandUser->id,
+            ]);
+
+            $this->log($fulfillment, $brandUser, 'approved');
+        });
+
+        $this->notifyCreator($fulfillment, 'approved');
+
+        return $fulfillment->fresh();
+    }
+
+    public function reject(ProductFulfillment $fulfillment, User $brandUser, ?string $reason): ProductFulfillment
+    {
+        abort_unless(
+            $fulfillment->status === ProductFulfillment::STATUS_REQUESTED,
+            409,
+            'This request has already been reviewed.',
+        );
+
+        DB::transaction(function () use ($fulfillment, $brandUser, $reason): void {
+            $fulfillment->update([
+                'status' => ProductFulfillment::STATUS_REJECTED,
+                'rejected_at' => now(),
+                'rejection_reason' => $reason,
+            ]);
+
+            $this->log($fulfillment, $brandUser, 'rejected', ['reason' => $reason]);
+        });
+
+        $this->notifyCreator($fulfillment, 'rejected');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Creator confirms where to send the product. Editable until it ships.
+     *
+     * @param  array<string, string|null>  $address
+     */
+    public function saveAddress(ProductFulfillment $fulfillment, User $creatorUser, array $address): ProductFulfillment
+    {
+        abort_unless($fulfillment->isApproved(), 403, 'The brand has not approved this product request yet.');
+        abort_unless(
+            in_array($fulfillment->shipment_status, [
+                ProductFulfillment::SHIPMENT_AWAITING_ADDRESS,
+                ProductFulfillment::SHIPMENT_READY_TO_SHIP,
+            ], true),
+            409,
+            'The product has already shipped; contact the brand to change the address.',
+        );
+
+        $country = strtoupper((string) $address['country']);
+        $policy = $fulfillment->campaign->productPolicy;
+        abort_unless(
+            $policy === null || $policy->shipsTo($country),
+            422,
+            'This product cannot be shipped to the selected country.',
+        );
+
+        $firstTime = $fulfillment->shipment_status === ProductFulfillment::SHIPMENT_AWAITING_ADDRESS;
+
+        DB::transaction(function () use ($fulfillment, $creatorUser, $address, $country, $firstTime): void {
+            $fulfillment->address()->updateOrCreate(
+                ['product_fulfillment_id' => $fulfillment->id],
+                [...$address, 'country' => $country, 'confirmed_at' => now()],
+            );
+
+            $fulfillment->update([
+                'shipment_status' => ProductFulfillment::SHIPMENT_READY_TO_SHIP,
+                // The brand's shipping clock starts once, at the first address.
+                'ship_due_at' => $fulfillment->ship_due_at ?? $this->shipDueFromNow(),
+            ]);
+
+            $this->log($fulfillment, $creatorUser, $firstTime ? 'address_confirmed' : 'address_updated');
+        });
+
+        $this->notifyBrand($fulfillment, $firstTime ? 'address_confirmed' : 'address_updated');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Brand records the shipment. Calling again corrects tracking details
+     * without resetting when it first shipped.
+     *
+     * @param  array<string, string|null>  $shipment
+     */
+    public function markShipped(ProductFulfillment $fulfillment, User $brandUser, array $shipment): ProductFulfillment
+    {
+        abort_unless($fulfillment->isApproved(), 403, 'Approve the request before shipping.');
+        abort_if($fulfillment->isReceived(), 409, 'The creator has already received this product.');
+        abort_unless(
+            in_array($fulfillment->shipment_status, [
+                ProductFulfillment::SHIPMENT_READY_TO_SHIP,
+                ProductFulfillment::SHIPMENT_SHIPPED,
+            ], true),
+            409,
+            'The creator has not confirmed a delivery address yet.',
+        );
+
+        $firstShipment = $fulfillment->shipped_at === null;
+
+        DB::transaction(function () use ($fulfillment, $brandUser, $shipment, $firstShipment): void {
+            $attributes = [
+                'shipment_status' => ProductFulfillment::SHIPMENT_SHIPPED,
+                'carrier' => $shipment['carrier'] ?? null,
+                'tracking_number' => $shipment['tracking_number'] ?? null,
+                'tracking_url' => $shipment['tracking_url'] ?? null,
+                'shipped_at' => $fulfillment->shipped_at ?? now(),
+            ];
+
+            if ($firstShipment) {
+                $attributes['delivery_due_at'] = now()->addDays(
+                    PlatformSetting::current()->days('product_transit_days'),
+                );
+
+                // Shipping late is settled by shipping.
+                if ($fulfillment->late_reason === ProductFulfillment::LATE_SHIPPING) {
+                    $attributes += ['late_at' => null, 'late_reason' => null];
+                }
+            }
+
+            $fulfillment->update($attributes);
+
+            $this->log($fulfillment, $brandUser, $firstShipment ? 'shipped' : 'tracking_updated', [
+                'carrier' => $shipment['carrier'] ?? null,
+                'tracking_number' => $shipment['tracking_number'] ?? null,
+            ]);
+        });
+
+        $this->notifyCreator($fulfillment, $firstShipment ? 'shipped' : 'tracking_updated');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Creator confirms the product arrived. Starts the content deadline once;
+     * repeat confirmations change nothing.
+     */
+    public function confirmReceipt(ProductFulfillment $fulfillment, User $creatorUser): ProductFulfillment
+    {
+        abort_unless($fulfillment->isApproved(), 403, 'The brand has not approved this product request.');
+
+        if ($fulfillment->isReceived()) {
+            return $fulfillment;
+        }
+
+        abort_unless(
+            $fulfillment->shipment_status === ProductFulfillment::SHIPMENT_SHIPPED,
+            409,
+            'The brand has not shipped this product yet.',
+        );
+
+        DB::transaction(function () use ($fulfillment, $creatorUser): void {
+            $receivedAt = now();
+            $days = (int) ($fulfillment->terms['content_days_after_receipt']
+                ?? CampaignProductPolicy::DEFAULT_CONTENT_DAYS);
+
+            $attributes = [
+                'shipment_status' => ProductFulfillment::SHIPMENT_RECEIVED,
+                'received_at' => $receivedAt,
+                'content_due_at' => $receivedAt->copy()->addDays($days),
+            ];
+
+            // A late delivery is settled by arrival.
+            if ($fulfillment->late_reason === ProductFulfillment::LATE_DELIVERY) {
+                $attributes += ['late_at' => null, 'late_reason' => null];
+            }
+
+            // Arrival settles a "delayed" report; other problems need the brand.
+            if ($fulfillment->problem_type === 'delayed') {
+                $attributes += ['problem_type' => null, 'problem_details' => null, 'problem_reported_at' => null];
+                $this->log($fulfillment, $creatorUser, 'problem_resolved', ['resolution' => 'Arrived']);
+            }
+
+            $fulfillment->update($attributes);
+
+            $this->log($fulfillment, $creatorUser, 'received', ['content_days' => $days]);
+        });
+
+        $this->notifyBrand($fulfillment, 'received');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Creator reports a delayed, lost, damaged or wrong product.
+     */
+    public function reportProblem(ProductFulfillment $fulfillment, User $creatorUser, string $type, string $details): ProductFulfillment
+    {
+        abort_unless($fulfillment->isApproved(), 403);
+        abort_unless($fulfillment->shipped_at !== null, 409, 'You can report a problem once the product has shipped.');
+        abort_if($fulfillment->hasOpenProblem(), 409, 'A problem is already open for this product.');
+
+        DB::transaction(function () use ($fulfillment, $creatorUser, $type, $details): void {
+            $fulfillment->update([
+                'problem_type' => $type,
+                'problem_details' => $details,
+                'problem_reported_at' => now(),
+            ]);
+
+            $this->log($fulfillment, $creatorUser, 'problem_reported', ['type' => $type, 'details' => $details]);
+        });
+
+        $this->notifyBrand($fulfillment, 'problem_reported');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Brand resolves an open problem: optionally re-ship (resets shipment and
+     * the deadline) or extend the content deadline. Both need a reason.
+     */
+    public function resolveProblem(
+        ProductFulfillment $fulfillment,
+        User $brandUser,
+        string $resolution,
+        bool $reship,
+        ?int $extendDays,
+    ): ProductFulfillment {
+        abort_unless($fulfillment->hasOpenProblem(), 409, 'There is no open problem to resolve.');
+
+        DB::transaction(function () use ($fulfillment, $brandUser, $resolution, $reship, $extendDays): void {
+            $attributes = [
+                'problem_type' => null,
+                'problem_details' => null,
+                'problem_reported_at' => null,
+            ];
+
+            if ($reship) {
+                $attributes += [
+                    'shipment_status' => ProductFulfillment::SHIPMENT_READY_TO_SHIP,
+                    'carrier' => null,
+                    'tracking_number' => null,
+                    'tracking_url' => null,
+                    'shipped_at' => null,
+                    'received_at' => null,
+                    'content_due_at' => null,
+                    'ship_due_at' => $this->shipDueFromNow(),
+                    'delivery_due_at' => null,
+                    'late_at' => null,
+                    'late_reason' => null,
+                ];
+            } elseif ($extendDays !== null && $extendDays > 0 && $fulfillment->content_due_at !== null) {
+                $attributes['content_due_at'] = $fulfillment->content_due_at->copy()->addDays($extendDays);
+            }
+
+            $fulfillment->update($attributes);
+
+            $this->log($fulfillment, $brandUser, 'problem_resolved', array_filter([
+                'resolution' => $resolution,
+                'reship' => $reship ?: null,
+                'extended_days' => $reship ? null : $extendDays,
+            ]));
+        });
+
+        $this->notifyCreator($fulfillment, 'problem_resolved');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Brand accepts the submitted content, completing the product job. This
+     * is separate from the entry's own status and triggers no payment.
+     *
+     * With $automatic the platform accepts it because the brand let the
+     * review window run out ($brandUser is then null).
+     */
+    public function acceptContent(ProductFulfillment $fulfillment, ?User $brandUser, bool $automatic = false): ProductFulfillment
+    {
+        abort_if($fulfillment->content_approved_at !== null, 409, 'This content has already been accepted.');
+        abort_unless($fulfillment->isApproved(), 409, 'This product arrangement is no longer active.');
+
+        $entry = $fulfillment->entry;
+        abort_unless(
+            $entry !== null
+                && $entry->submitted_at !== null
+                && ! in_array($entry->status, ['draft', 'rejected', 'disqualified'], true),
+            422,
+            'The creator has not submitted content for review yet.',
+        );
+
+        $event = $automatic ? 'content_auto_accepted' : 'content_accepted';
+
+        DB::transaction(function () use ($fulfillment, $brandUser, $entry, $event): void {
+            $fulfillment->update([
+                'content_approved_at' => now(),
+                'content_approved_by_user_id' => $brandUser?->id,
+                'content_approved_submission_at' => $entry->submitted_at,
+                'late_at' => null,
+                'late_reason' => null,
+            ]);
+
+            $this->log($fulfillment, $brandUser, $event);
+        });
+
+        $this->notifyCreator($fulfillment, $event);
+
+        if ($automatic) {
+            $this->notifyBrand($fulfillment, $event);
+        }
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * A deadline passed (shipping, delivery or content). Flags the job so
+     * both sides see it and either may cancel or the brand may extend.
+     */
+    public function markLate(ProductFulfillment $fulfillment, string $reason): ProductFulfillment
+    {
+        if ($fulfillment->isLate() || ! $fulfillment->isApproved()) {
+            return $fulfillment;
+        }
+
+        DB::transaction(function () use ($fulfillment, $reason): void {
+            $fulfillment->update(['late_at' => now(), 'late_reason' => $reason]);
+            $this->log($fulfillment, null, 'late', ['stage' => $reason]);
+        });
+
+        $this->notifyBrand($fulfillment, 'late');
+        $this->notifyCreator($fulfillment, 'late');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * The brand left a request unreviewed past the platform's review window.
+     */
+    public function expireRequest(ProductFulfillment $fulfillment): ProductFulfillment
+    {
+        if ($fulfillment->status !== ProductFulfillment::STATUS_REQUESTED) {
+            return $fulfillment;
+        }
+
+        DB::transaction(function () use ($fulfillment): void {
+            $fulfillment->update(['status' => ProductFulfillment::STATUS_EXPIRED]);
+            $this->log($fulfillment, null, 'expired');
+        });
+
+        $this->notifyCreator($fulfillment, 'expired');
+        $this->notifyBrand($fulfillment, 'expired');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * End the arrangement. The creator may withdraw a pending request; once
+     * hired, either side may cancel only after a deadline has been missed.
+     * Accepted content is final.
+     */
+    public function cancel(ProductFulfillment $fulfillment, User $user, string $reason): ProductFulfillment
+    {
+        abort_if($fulfillment->content_approved_at !== null, 409, 'This product job is already complete.');
+
+        $withdrawingRequest = $fulfillment->status === ProductFulfillment::STATUS_REQUESTED
+            && $fulfillment->creator?->user_id === $user->id;
+
+        abort_unless(
+            $withdrawingRequest || ($fulfillment->isApproved() && $fulfillment->isLate()),
+            409,
+            'This product job can only be cancelled after a deadline has been missed.',
+        );
+
+        $byBrand = $fulfillment->creator?->user_id !== $user->id;
+
+        DB::transaction(function () use ($fulfillment, $user, $reason): void {
+            $fulfillment->update([
+                'status' => ProductFulfillment::STATUS_CANCELLED,
+                'cancelled_at' => now(),
+                'cancelled_by_user_id' => $user->id,
+                'cancellation_reason' => $reason,
+            ]);
+
+            $this->log($fulfillment, $user, 'cancelled', ['reason' => $reason]);
+        });
+
+        $byBrand
+            ? $this->notifyCreator($fulfillment, 'cancelled')
+            : $this->notifyBrand($fulfillment, 'cancelled');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * Brand gives a late job more time: the overdue stage's due date moves
+     * to now + $days and the late flag clears.
+     */
+    public function extendDeadline(ProductFulfillment $fulfillment, User $brandUser, int $days): ProductFulfillment
+    {
+        abort_unless($fulfillment->isApproved() && $fulfillment->isLate(), 409, 'Only a late product job can be extended.');
+
+        $column = match ($fulfillment->late_reason) {
+            ProductFulfillment::LATE_SHIPPING => 'ship_due_at',
+            ProductFulfillment::LATE_DELIVERY => 'delivery_due_at',
+            default => 'content_due_at',
+        };
+
+        DB::transaction(function () use ($fulfillment, $brandUser, $days, $column): void {
+            $fulfillment->update([
+                $column => now()->addDays($days),
+                'late_at' => null,
+                'late_reason' => null,
+            ]);
+
+            $this->log($fulfillment, $brandUser, 'deadline_extended', ['days' => $days, 'stage' => $column]);
+        });
+
+        $this->notifyCreator($fulfillment, 'deadline_extended');
+
+        return $fulfillment->fresh();
+    }
+
+    /**
+     * The creator's arrangement for a campaign, if any.
+     */
+    public function forCreator(CreatorProfile $creator, Campaign $campaign): ?ProductFulfillment
+    {
+        return ProductFulfillment::where('campaign_id', $campaign->id)
+            ->where('creator_profile_id', $creator->id)
+            ->first();
+    }
+
+    /**
+     * Gate entry submission on product campaigns: the creator must be hired
+     * and holding the product. Returns the arrangement (null when the
+     * campaign has no product policy).
+     */
+    public function assertCanSubmit(CreatorProfile $creator, Campaign $campaign): ?ProductFulfillment
+    {
+        if ($campaign->productPolicy === null) {
+            return null;
+        }
+
+        $fulfillment = $this->forCreator($creator, $campaign);
+
+        abort_unless(
+            $fulfillment?->isApproved() ?? false,
+            403,
+            'This campaign includes a product. Request it and wait for the brand to approve you before entering.',
+        );
+        abort_unless(
+            $fulfillment->isReceived(),
+            403,
+            'Confirm you have received the product before submitting your entry.',
+        );
+
+        return $fulfillment;
+    }
+
+    /**
+     * Attach the creator's entry to their arrangement the first time it is saved.
+     */
+    public function linkEntry(Entry $entry): void
+    {
+        ProductFulfillment::where('campaign_id', $entry->campaign_id)
+            ->where('creator_profile_id', $entry->creator_profile_id)
+            ->whereNull('entry_id')
+            ->update(['entry_id' => $entry->id]);
+    }
+
+    private function shipDueFromNow(): CarbonInterface
+    {
+        return now()->addWeekdays(PlatformSetting::current()->days('product_ship_business_days'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private function log(ProductFulfillment $fulfillment, ?User $actor, string $event, array $meta = []): void
+    {
+        ProductFulfillmentEvent::create([
+            'product_fulfillment_id' => $fulfillment->id,
+            'actor_user_id' => $actor?->id,
+            'event' => $event,
+            'meta' => $meta === [] ? null : $meta,
+        ]);
+    }
+
+    private function notifyBrand(ProductFulfillment $fulfillment, string $event): void
+    {
+        $fulfillment->loadMissing('campaign.brand.user', 'creator');
+
+        $fulfillment->campaign?->brand?->user?->notify(
+            new ProductFulfillmentUpdated($fulfillment, $event, forBrand: true)
+        );
+    }
+
+    private function notifyCreator(ProductFulfillment $fulfillment, string $event): void
+    {
+        $fulfillment->loadMissing('campaign', 'creator.user');
+
+        $fulfillment->creator?->user?->notify(
+            new ProductFulfillmentUpdated($fulfillment, $event, forBrand: false)
+        );
+    }
+}

@@ -34,8 +34,10 @@ final class ResolveContestDeadlineJob implements ShouldQueue
             return;
         }
 
+        $syncEnabled = (bool) config('social_oauth.sync.enabled', true);
+
         foreach ($campaign->entries as $entry) {
-            if ($entry->status === 'live') {
+            if ($syncEnabled && $entry->status === 'live') {
                 $sync->syncEntry($entry);
             }
         }

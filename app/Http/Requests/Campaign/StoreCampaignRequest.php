@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Campaign;
 
+use App\Http\Requests\Campaign\Concerns\ValidatesCampaignDeadline;
+use App\Http\Requests\Campaign\Concerns\ValidatesProductPolicy;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 final class StoreCampaignRequest extends FormRequest
 {
+    use ValidatesCampaignDeadline, ValidatesProductPolicy;
+
     public function authorize(): bool
     {
         return $this->user()?->hasRole('brand') ?? false;
@@ -44,7 +48,7 @@ final class StoreCampaignRequest extends FormRequest
             'target_regions.*' => ['string', 'max:5'],
             'inspiration_links' => ['nullable', 'array'],
             'inspiration_links.*' => ['url', 'max:2048'],
-            'deadline' => ['nullable', 'date', 'after:today'],
+            'deadline' => $this->deadlineRules(),
             'max_creators' => ['nullable', 'integer', 'min:1'],
             'platform_ids' => ['required', 'array', 'min:1'],
             'platform_ids.*' => ['string', 'exists:platforms,id'],
@@ -80,6 +84,14 @@ final class StoreCampaignRequest extends FormRequest
             $rules['max_bid'] = ['nullable', 'numeric', 'min:0', 'gte:min_bid'];
         }
 
-        return $rules;
+        return [...$rules, ...$this->productPolicyRules()];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->deadlineMessages();
     }
 }

@@ -3,6 +3,7 @@
 use App\Http\Middleware\CaptureReferralCode;
 use App\Http\Middleware\EnsureBrandCampaignLimit;
 use App\Http\Middleware\EnsureBrandSubscription;
+use App\Http\Middleware\EnsureContestWinnerSelected;
 use App\Http\Middleware\EnsureCreatorEntryLimit;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
@@ -41,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'brand.subscribed' => EnsureBrandSubscription::class,
             'brand.campaign_limit' => EnsureBrandCampaignLimit::class,
+            'brand.winner_selected' => EnsureContestWinnerSelected::class,
             'creator.entry_limit' => EnsureCreatorEntryLimit::class,
         ]);
     })

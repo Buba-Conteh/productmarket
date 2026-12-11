@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Calendar, CheckCircle2, Clock, DollarSign, Users } from 'lucide-react';
 import { CampaignThumbnail } from '@/components/campaigns/campaign-thumbnail';
 import { EscrowFundedBadge } from '@/components/campaigns/escrow-funded-badge';
+import { FreeProductBadge } from '@/components/campaigns/free-product-badge';
 import { Badge } from '@/components/ui/badge';
 import {
     Card,
@@ -124,6 +125,9 @@ export function CampaignCard({
                                 </Badge>
                                 {isEscrowFunded(campaign) && (
                                     <EscrowFundedBadge />
+                                )}
+                                {campaign.product_policy && (
+                                    <FreeProductBadge />
                                 )}
                             </div>
                             <EntryStatusBadge

@@ -19,6 +19,10 @@ use Stripe\StripeClient;
 
 final class CampaignService
 {
+    public function __construct(
+        private readonly ProductFulfillmentService $productFulfillment,
+    ) {}
+
     /**
      * Create a new campaign in draft status.
      *
@@ -54,6 +58,8 @@ final class CampaignService
             }
 
             $this->syncTypeDetails($campaign, $data);
+
+            $this->productFulfillment->syncPolicy($campaign, $data['product_policy'] ?? null);
 
             return $campaign;
         });
@@ -96,6 +102,9 @@ final class CampaignService
             if ($campaign->status === 'draft') {
                 $this->syncTypeDetails($campaign, $data);
             }
+
+            // Product terms are locked once published (no-op unless draft).
+            $this->productFulfillment->syncPolicy($campaign, $data['product_policy'] ?? null);
 
             return $campaign->fresh();
         });
@@ -411,11 +420,17 @@ final class CampaignService
                 // Status only — powers the "Escrow funded" badge without
                 // exposing Stripe IDs or amounts to creators.
                 'escrowTransaction:id,campaign_id,status',
+                // Powers the "Free product" badge.
+                'productPolicy',
             ])
             ->withCount('entries');
 
         if (! empty($filters['type'])) {
             $query->where('type', $filters['type']);
+        }
+
+        if (! empty($filters['free_product'])) {
+            $query->whereHas('productPolicy');
         }
 
         if (! empty($filters['platform_id'])) {
@@ -457,6 +472,7 @@ final class CampaignService
             'pitchDetails',
             'escrowTransaction',
             'resources',
+            'productPolicy',
         ])->loadCount('entries');
     }
 

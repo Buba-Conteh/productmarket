@@ -18,6 +18,7 @@ import {
 import { useState } from 'react';
 import { AdUsageRightsNotice } from '@/components/campaigns/ad-usage-rights-notice';
 import { CreatorTakeHomeCard } from '@/components/campaigns/creator-take-home-card';
+import { ProductOfferCard } from '@/components/products/product-offer-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,7 +30,7 @@ import {
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import type { Campaign } from '@/types';
+import type { Campaign, ProductFulfillmentSummary } from '@/types';
 
 function getYoutubeThumbnail(url: string): string | null {
     try {
@@ -78,6 +79,7 @@ type Props = {
     hasApplied: boolean;
     applicationStatus: string | null;
     hasEntry: boolean;
+    productFulfillment?: ProductFulfillmentSummary | null;
 };
 
 const TYPE_ICONS: Record<string, React.ElementType> = {
@@ -111,6 +113,7 @@ export default function CreatorCampaignShow({
     hasApplied,
     applicationStatus,
     hasEntry,
+    productFulfillment = null,
 }: Props) {
     const { props } = usePage();
     const flash = (props as { flash?: { success?: string; error?: string } })
@@ -133,11 +136,12 @@ export default function CreatorCampaignShow({
     }
 
     const canApply = campaign.type === 'pitch' && !hasApplied && !hasEntry;
-    const canEnter =
-        (campaign.type !== 'pitch' && !hasEntry) ||
-        (campaign.type === 'pitch' &&
-            applicationStatus === 'approved' &&
-            !hasEntry);
+    const passesApplication =
+        campaign.type !== 'pitch' || applicationStatus === 'approved';
+    // Product campaigns: entering waits until the creator holds the product.
+    const holdsProduct =
+        !campaign.product_policy || Boolean(productFulfillment?.can_submit);
+    const canEnter = passesApplication && holdsProduct && !hasEntry;
 
     return (
         <>
@@ -438,6 +442,15 @@ export default function CreatorCampaignShow({
                         <CreatorTakeHomeCard campaign={campaign} />
 
                         {campaign.ad_usage_rights && <AdUsageRightsNotice />}
+
+                        {campaign.product_policy && (
+                            <ProductOfferCard
+                                campaignId={campaign.id}
+                                policy={campaign.product_policy}
+                                fulfillment={productFulfillment}
+                                canRequest={passesApplication && !hasEntry}
+                            />
+                        )}
 
                         {/* CTA */}
                         <Card>

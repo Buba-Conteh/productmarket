@@ -25,6 +25,7 @@ final readonly class EntryService
     public function __construct(
         private readonly PayoutService $payoutService,
         private readonly ReferralService $referralService,
+        private readonly ProductFulfillmentService $productFulfillment,
     ) {}
 
     /**
@@ -56,6 +57,10 @@ final readonly class EntryService
 
             if (! empty($data['platform_ids'])) {
                 $entry->platforms()->sync($data['platform_ids']);
+            }
+
+            if ($campaign->productPolicy !== null) {
+                $this->productFulfillment->linkEntry($entry);
             }
 
             // Record consent once; it is never silently withdrawn by a later save.
@@ -551,12 +556,31 @@ final readonly class EntryService
             'This campaign is not accepting entries.'
         );
 
-        if ($campaign->status === 'closed') {
+        // Product campaigns: the creator must be hired and holding the product.
+        // A hired creator keeps the right to deliver after the campaign closes.
+        $hiredForProduct = $this->productFulfillment->assertCanSubmit($creator, $campaign) !== null;
+
+        if ($campaign->status === 'closed' && ! $hiredForProduct) {
             // Allow saving drafts of existing entries but not new submissions
             $hasExisting = Entry::where('campaign_id', $campaign->id)
                 ->where('creator_profile_id', $creator->id)
                 ->exists();
             abort_unless($hasExisting, 403, 'This campaign is closed and not accepting new entries.');
+        }
+
+        // Deadline enforcement: no new entries once the deadline has passed.
+        // Existing entries may still be edited (e.g. after an edit request)
+        // and hired product creators may still deliver.
+        if (
+            config('features.deadline_enforcement')
+            && $campaign->deadline !== null
+            && $campaign->deadline->isPast()
+            && ! $hiredForProduct
+        ) {
+            $hasExisting = Entry::where('campaign_id', $campaign->id)
+                ->where('creator_profile_id', $creator->id)
+                ->exists();
+            abort_unless($hasExisting, 403, 'The deadline for this campaign has passed.');
         }
 
         // For Pitch campaigns, check that the creator has an approved application
@@ -568,8 +592,9 @@ final readonly class EntryService
             abort_unless($hasApproved, 403, 'You need an approved application before submitting to this Pitch campaign.');
         }
 
-        // Check max creators limit
-        if ($campaign->max_creators !== null) {
+        // Check max creators limit (creators the brand already hired and
+        // shipped a product to are exempt — the brand chose them).
+        if ($campaign->max_creators !== null && ! $hiredForProduct) {
             $approvedCount = $campaign->entries()
                 ->whereNotIn('status', ['draft', 'rejected', 'not_selected', 'disqualified'])
                 ->where('creator_profile_id', '!=', $creator->id)

@@ -78,4 +78,9 @@ final class CreatorProfile extends Model
     {
         return $this->hasMany(CampaignInvitation::class);
     }
+
+    public function productFulfillments(): HasMany
+    {
+        return $this->hasMany(ProductFulfillment::class);
+    }
 }

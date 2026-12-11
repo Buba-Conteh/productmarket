@@ -28,7 +28,7 @@ Route::middleware(['auth', 'verified', EnsureOnboardingComplete::class])->group(
 
         Route::post('creators/{creatorProfile}/invite', [CampaignInvitationController::class, 'store'])
             ->name('brand.creators.invite')
-            ->middleware('throttle:30,1');
+            ->middleware(['throttle:30,1', 'brand.winner_selected']);
     });
 
     // Invitation responses — creator only

@@ -126,4 +126,14 @@ final class Campaign extends Model
     {
         return $this->hasMany(CampaignResource::class);
     }
+
+    public function productPolicy(): HasOne
+    {
+        return $this->hasOne(CampaignProductPolicy::class);
+    }
+
+    public function productFulfillments(): HasMany
+    {
+        return $this->hasMany(ProductFulfillment::class);
+    }
 }

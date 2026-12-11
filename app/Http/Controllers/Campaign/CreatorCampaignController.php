@@ -26,7 +26,7 @@ final class CreatorCampaignController extends Controller
      */
     public function index(Request $request): Response
     {
-        $filters = $request->only(['type', 'platform_id', 'content_type_id', 'search', 'sort']);
+        $filters = $request->only(['type', 'platform_id', 'content_type_id', 'search', 'sort', 'free_product']);
 
         $campaigns = $this->campaignService->discoveryCampaigns($filters);
 
@@ -72,6 +72,20 @@ final class CreatorCampaignController extends Controller
         $hasApplied = false;
         $hasEntry = false;
         $applicationStatus = null;
+        $productFulfillment = null;
+
+        if ($creatorProfile && $campaign->productPolicy) {
+            $fulfillment = $campaign->productFulfillments()
+                ->where('creator_profile_id', $creatorProfile->id)
+                ->first();
+
+            $productFulfillment = $fulfillment ? [
+                'id' => $fulfillment->id,
+                'status' => $fulfillment->status,
+                'shipment_status' => $fulfillment->shipment_status,
+                'can_submit' => $fulfillment->canSubmitContent(),
+            ] : null;
+        }
 
         if ($creatorProfile) {
             $application = $campaign->applications()
@@ -91,6 +105,7 @@ final class CreatorCampaignController extends Controller
             'hasApplied' => $hasApplied,
             'applicationStatus' => $applicationStatus,
             'hasEntry' => $hasEntry,
+            'productFulfillment' => $productFulfillment,
         ]);
     }
 }

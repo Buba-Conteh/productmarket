@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Campaign;
 
+use App\Http\Requests\Campaign\Concerns\ValidatesCampaignDeadline;
+use App\Http\Requests\Campaign\Concerns\ValidatesProductPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateCampaignRequest extends FormRequest
 {
+    use ValidatesCampaignDeadline, ValidatesProductPolicy;
+
     public function authorize(): bool
     {
         $user = $this->user();
@@ -38,7 +42,7 @@ final class UpdateCampaignRequest extends FormRequest
             'target_regions.*' => ['string', 'max:5'],
             'inspiration_links' => ['nullable', 'array'],
             'inspiration_links.*' => ['url', 'max:2048'],
-            'deadline' => ['nullable', 'date', 'after:today'],
+            'deadline' => $this->deadlineRules($campaign),
             'max_creators' => ['nullable', 'integer', 'min:1'],
             'platform_ids' => ['sometimes', 'array', 'min:1'],
             'platform_ids.*' => ['string', 'exists:platforms,id'],
@@ -76,6 +80,14 @@ final class UpdateCampaignRequest extends FormRequest
             $rules['max_bid'] = ['nullable', 'numeric', 'min:0', 'gte:min_bid'];
         }
 
-        return $rules;
+        return [...$rules, ...$this->productPolicyRules()];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->deadlineMessages();
     }
 }

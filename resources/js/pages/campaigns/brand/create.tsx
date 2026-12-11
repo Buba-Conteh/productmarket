@@ -17,6 +17,7 @@ import {
 import { useRef, useState } from 'react';
 import { AdUsageRightsToggle } from '@/components/campaigns/ad-usage-rights-toggle';
 import Heading from '@/components/heading';
+import { ProductFulfillmentSettings } from '@/components/products/product-fulfillment-settings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -30,6 +31,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useProductPolicyForm } from '@/hooks/use-product-policy-form';
+import { appendProductPolicy } from '@/lib/product-fulfillment';
 import { cn } from '@/lib/utils';
 import type {
     CampaignFormData,
@@ -41,6 +44,7 @@ import type {
 type Props = {
     platforms: Platform[];
     contentTypes: ContentType[];
+    productFulfillmentEnabled?: boolean;
 };
 
 const CAMPAIGN_TYPES: {
@@ -145,7 +149,12 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function CreateCampaign({ platforms, contentTypes }: Props) {
+export default function CreateCampaign({
+    platforms,
+    contentTypes,
+    productFulfillmentEnabled = false,
+}: Props) {
+    const { productPolicy, updateProductPolicy } = useProductPolicyForm();
     const [step, setStep] = useState(0);
     const [form, setForm] = useState<CampaignFormData>(initialFormData);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -303,6 +312,11 @@ export default function CreateCampaign({ platforms, contentTypes }: Props) {
             if (form.platform_ids.length === 0) {
                 errs.platform_ids = 'Select at least one platform.';
             }
+
+            if (productPolicy.enabled && !productPolicy.product_name.trim()) {
+                errs['product_policy.product_name'] =
+                    'Product name is required.';
+            }
         }
 
         setErrors(errs);
@@ -384,6 +398,10 @@ export default function CreateCampaign({ platforms, contentTypes }: Props) {
         }
 
         resourceFiles.forEach((f) => data.append('resources[]', f));
+
+        if (productFulfillmentEnabled) {
+            appendProductPolicy(data, productPolicy);
+        }
 
         router.post('/campaigns', data, {
             onError: (serverErrors) => {
@@ -1230,6 +1248,14 @@ export default function CreateCampaign({ platforms, contentTypes }: Props) {
                             checked={form.ad_usage_rights}
                             onChange={(v) => update('ad_usage_rights', v)}
                         />
+
+                        {productFulfillmentEnabled && (
+                            <ProductFulfillmentSettings
+                                value={productPolicy}
+                                onChange={updateProductPolicy}
+                                errors={errors}
+                            />
+                        )}
 
                         {/* Summary */}
                         <Card>

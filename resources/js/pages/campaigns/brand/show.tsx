@@ -268,6 +268,16 @@ export default function BrandCampaignShow({ campaign }: Props) {
                                     </Button>
                                 </>
                             )}
+                            {campaign.status !== 'draft' &&
+                                campaign.product_policy && (
+                                    <Button variant="outline" size="sm" asChild>
+                                        <Link
+                                            href={`/campaigns/${campaign.id}/products`}
+                                        >
+                                            Product shipments
+                                        </Link>
+                                    </Button>
+                                )}
                             {campaign.status !== 'draft' && (
                                 <Button variant="outline" size="sm" asChild>
                                     <Link

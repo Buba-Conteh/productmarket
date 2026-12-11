@@ -18,6 +18,7 @@ import {
 import { useRef, useState } from 'react';
 import { AdUsageRightsToggle } from '@/components/campaigns/ad-usage-rights-toggle';
 import Heading from '@/components/heading';
+import { ProductFulfillmentSettings } from '@/components/products/product-fulfillment-settings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +26,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useProductPolicyForm } from '@/hooks/use-product-policy-form';
+import { appendProductPolicy } from '@/lib/product-fulfillment';
 import { cn } from '@/lib/utils';
 import type {
     Campaign,
@@ -39,6 +42,7 @@ type Props = {
     platforms: Platform[];
     contentTypes: ContentType[];
     isDraft: boolean;
+    productFulfillmentEnabled?: boolean;
 };
 
 function getYoutubeThumbnail(url: string): string | null {
@@ -88,7 +92,14 @@ export default function EditCampaign({
     platforms,
     contentTypes,
     isDraft,
+    productFulfillmentEnabled = false,
 }: Props) {
+    const { productPolicy, updateProductPolicy } = useProductPolicyForm(
+        campaign.product_policy,
+    );
+    // Existing offers stay visible (read-only) even if the flag is later off.
+    const showProductSettings =
+        productFulfillmentEnabled || Boolean(campaign.product_policy);
     const { props } = usePage();
     const flash = (props as { flash?: { success?: string; error?: string } })
         .flash;
@@ -312,6 +323,10 @@ export default function EditCampaign({
             data.append('remove_resource_ids[]', id),
         );
         newResourceFiles.forEach((f) => data.append('resources[]', f));
+
+        if (productFulfillmentEnabled && isDraft) {
+            appendProductPolicy(data, productPolicy);
+        }
 
         router.post(`/campaigns/${campaign.id}`, data, {
             onError: (serverErrors) => {
@@ -1163,6 +1178,15 @@ export default function EditCampaign({
                         checked={form.ad_usage_rights}
                         onChange={(v) => update('ad_usage_rights', v)}
                     />
+
+                    {showProductSettings && (
+                        <ProductFulfillmentSettings
+                            value={productPolicy}
+                            onChange={updateProductPolicy}
+                            errors={errors}
+                            locked={!isDraft || !productFulfillmentEnabled}
+                        />
+                    )}
                 </div>
 
                 {/* Bottom actions */}

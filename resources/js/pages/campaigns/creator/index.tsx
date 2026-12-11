@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Filter, Search } from 'lucide-react';
+import { Filter, Package, Search } from 'lucide-react';
 import { useState } from 'react';
 import { CampaignCard } from '@/components/campaigns/campaign-card';
 import Heading from '@/components/heading';
@@ -123,6 +123,24 @@ export default function CreatorCampaignDiscovery({
                                 ))}
                             </SelectContent>
                         </Select>
+
+                        <Button
+                            type="button"
+                            variant={
+                                filters.free_product ? 'default' : 'outline'
+                            }
+                            aria-pressed={Boolean(filters.free_product)}
+                            onClick={() =>
+                                applyFilter(
+                                    'free_product',
+                                    filters.free_product ? undefined : '1',
+                                )
+                            }
+                            className="gap-1.5"
+                        >
+                            <Package className="size-4" />
+                            Free product
+                        </Button>
 
                         <Select
                             value={filters.sort ?? 'latest'}

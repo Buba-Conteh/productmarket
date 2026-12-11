@@ -26,6 +26,7 @@ final class NotificationPreferenceController extends Controller
         'entry_not_selected',
         'campaign_closed',
         'campaign_cancelled',
+        'product_fulfillment',
         'payout_processed',
         'new_message',
     ];

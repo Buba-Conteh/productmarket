@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Jobs\AggregateCampaignAnalyticsJob;
 use App\Jobs\AggregateCreatorAnalyticsJob;
+use App\Jobs\EnforceDeadlinesJob;
 use App\Jobs\RefreshSocialTokensJob;
 use App\Jobs\ReleaseHeldPayoutsJob;
 use App\Jobs\ResolveContestDeadlineJob;
@@ -52,7 +53,12 @@ if ((bool) config('social_oauth.sync.enabled', true)) {
         ->cron("30 */{$statsFrequencyHours} * * *")
         ->name('sync-social-account-stats')
         ->withoutOverlapping();
+}
 
+// Contest deadlines used to be scheduled only when social sync was enabled,
+// so contests never closed without it. They now also run under deadline
+// enforcement.
+if ((bool) config('social_oauth.sync.enabled', true) || (bool) config('features.deadline_enforcement')) {
     Schedule::call(function (): void {
         Campaign::query()
             ->where('type', 'contest')
@@ -68,5 +74,12 @@ if ((bool) config('social_oauth.sync.enabled', true)) {
     })
         ->hourly()
         ->name('dispatch-contest-deadline-resolutions')
+        ->withoutOverlapping();
+}
+
+if ((bool) config('features.deadline_enforcement')) {
+    Schedule::job(new EnforceDeadlinesJob)
+        ->hourlyAt(15)
+        ->name('enforce-deadlines')
         ->withoutOverlapping();
 }

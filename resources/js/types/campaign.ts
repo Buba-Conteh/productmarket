@@ -1,3 +1,5 @@
+import type { CampaignProductPolicy } from './product';
+
 export type CampaignType = 'contest' | 'ripple' | 'pitch';
 
 export type CampaignStatus =
@@ -111,6 +113,8 @@ export type Campaign = {
     pitch_details?: PitchDetails | null;
     escrow_transaction?: EscrowTransaction | null;
     resources?: CampaignResource[];
+    /** Present when the brand ships a free product to hired creators. */
+    product_policy?: CampaignProductPolicy | null;
 };
 
 export type CampaignApplication = {
@@ -178,4 +182,14 @@ export type PaginatedData<T> = {
         label: string;
         active: boolean;
     }[];
+};
+
+/** An ended contest the brand still has to pick a winner for (shared prop). */
+export type PendingWinnerSelection = {
+    campaign_id: string;
+    title: string;
+    /** Growth actions are blocked until a winner is chosen. */
+    locked: boolean;
+    locks_at: string;
+    splits_at: string;
 };
