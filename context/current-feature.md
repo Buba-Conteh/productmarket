@@ -1,16 +1,16 @@
-# Current Feature — Creator growth quick wins
+# Current Feature — Brand video ownership & content library
 
-**Status:** 🟡 Implemented — awaiting staging verification (see context/features/creator-growth-quick-wins.md)
-**Branch:** `feature/creator-growth-quick-wins`
+**Status:** 🟡 Implemented — awaiting staging verification (see context/features/brand-video-ownership.md)
+**Branch:** `feature/brand-video-ownership`
 
 ## Goals
 
-1. Stabilise CI — `composer ci:check` passes (lint, format, types, tests).
-2. Remove the 2-entry/month cap on free creators; update the Pro feature list.
-3. Add `CREATOR_SUBSCRIPTIONS_ENABLED` env switch — off = every creator gets Pro free.
-4. Show creators an "Escrow funded" badge and their net (after-fee) pay.
+1. Brands can turn on "ad usage rights" per campaign; creators accept before entering.
+2. When the deal completes (creator payout created), the brand owns the video.
+3. Brands download owned videos from the entry page and a Content Library page.
 
 ## History
 
+- Creator growth quick wins — implemented on `feature/creator-growth-quick-wins`, see context/features/creator-growth-quick-wins.md
 - Email verification by code — implemented on `feature/email-verification-code`, see context/features/email-verification-code.md
 - Guided product tour — implemented on `feature/guided-tour`, see context/features/guided-product-tour.md

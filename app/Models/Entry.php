@@ -26,6 +26,8 @@ final class Entry extends Model
         'caption',
         'tags',
         'requirements_acknowledged',
+        'usage_rights_accepted_at',
+        'rights_transferred_at',
         'status',
         'rejection_reason',
         'approved_at',
@@ -43,12 +45,23 @@ final class Entry extends Model
             'approved_at' => 'datetime',
             'live_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'usage_rights_accepted_at' => 'datetime',
+            'rights_transferred_at' => 'datetime',
         ];
     }
 
     public function getVideoFullUrlAttribute(): ?string
     {
         return FileUploader::url($this->video_url);
+    }
+
+    /**
+     * True once the brand owns the video (creator agreed to ad usage rights
+     * and the deal completed). Ownership allows download and ad use.
+     */
+    public function isOwnedByBrand(): bool
+    {
+        return $this->rights_transferred_at !== null;
     }
 
     public function campaign(): BelongsTo

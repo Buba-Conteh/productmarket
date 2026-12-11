@@ -96,6 +96,8 @@ export type Campaign = {
     deadline: string | null;
     max_creators: number | null;
     ai_brief_used: boolean;
+    /** Brand gets full ownership of the video once the deal completes. */
+    ad_usage_rights?: boolean;
     thumbnail: string | null;
     thumbnail_url: string | null;
     created_at: string;
@@ -144,6 +146,7 @@ export type CampaignFormData = {
     platform_ids: string[];
     content_type_ids: string[];
     ai_brief_used: boolean;
+    ad_usage_rights: boolean;
     // Contest
     prize_amount: string;
     runner_up_prize: string;

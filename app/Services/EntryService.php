@@ -58,6 +58,13 @@ final readonly class EntryService
                 $entry->platforms()->sync($data['platform_ids']);
             }
 
+            // Record consent once; it is never silently withdrawn by a later save.
+            if ($campaign->ad_usage_rights
+                && ! empty($data['usage_rights_accepted'])
+                && $entry->usage_rights_accepted_at === null) {
+                $entry->update(['usage_rights_accepted_at' => now()]);
+            }
+
             if ($campaign->type === 'pitch' && isset($data['proposed_bid'])) {
                 $entry->pitchDetails()->updateOrCreate(
                     ['entry_id' => $entry->id],
@@ -86,6 +93,12 @@ final readonly class EntryService
                 $entry->requirements_acknowledged,
                 422,
                 'You must acknowledge all requirements before submitting.'
+            );
+
+            abort_unless(
+                ! $campaign->ad_usage_rights || $entry->usage_rights_accepted_at !== null,
+                422,
+                'You must accept the ad usage rights for this campaign before submitting.'
             );
 
             $entry->update([

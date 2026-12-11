@@ -14,6 +14,7 @@ import {
     X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { UsageRightsConsent } from '@/components/entries/usage-rights-consent';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,7 @@ function initialForm(entry: Entry | null): EntryFormData {
     return {
         save_draft: false,
         requirements_acknowledged: entry?.requirements_acknowledged ?? false,
+        usage_rights_accepted: Boolean(entry?.usage_rights_accepted_at),
         video_duration_sec: entry?.video_duration_sec?.toString() ?? '',
         caption: entry?.caption ?? '',
         tags: entry?.tags ?? [],
@@ -211,6 +213,10 @@ export default function SubmitEntry({
             'requirements_acknowledged',
             form.requirements_acknowledged ? '1' : '0',
         );
+        data.append(
+            'usage_rights_accepted',
+            form.usage_rights_accepted ? '1' : '0',
+        );
 
         if (uploaded) {
             data.append('video_path', uploaded.path);
@@ -259,6 +265,11 @@ export default function SubmitEntry({
             if (!form.requirements_acknowledged) {
                 errs.requirements_acknowledged =
                     'You must acknowledge all requirements.';
+            }
+
+            if (campaign.ad_usage_rights && !form.usage_rights_accepted) {
+                errs.usage_rights_accepted =
+                    'This campaign requires you to accept the ad usage rights.';
             }
         }
 
@@ -491,6 +502,19 @@ export default function SubmitEntry({
                             <p className="text-xs text-destructive">
                                 {errors.requirements_acknowledged}
                             </p>
+                        )}
+
+                        {campaign.ad_usage_rights && (
+                            <UsageRightsConsent
+                                checked={form.usage_rights_accepted}
+                                onChange={(v) =>
+                                    update('usage_rights_accepted', v)
+                                }
+                                error={errors.usage_rights_accepted}
+                                locked={Boolean(
+                                    entry?.usage_rights_accepted_at,
+                                )}
+                            />
                         )}
                     </div>
                 )}

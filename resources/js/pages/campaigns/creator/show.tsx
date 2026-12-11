@@ -16,6 +16,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AdUsageRightsNotice } from '@/components/campaigns/ad-usage-rights-notice';
 import { CreatorTakeHomeCard } from '@/components/campaigns/creator-take-home-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -435,6 +436,8 @@ export default function CreatorCampaignShow({
                     {/* Sidebar */}
                     <div className="space-y-4">
                         <CreatorTakeHomeCard campaign={campaign} />
+
+                        {campaign.ad_usage_rights && <AdUsageRightsNotice />}
 
                         {/* CTA */}
                         <Card>

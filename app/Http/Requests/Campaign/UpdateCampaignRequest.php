@@ -45,6 +45,7 @@ final class UpdateCampaignRequest extends FormRequest
             'content_type_ids' => ['nullable', 'array'],
             'content_type_ids.*' => ['string', 'exists:content_types,id'],
             'ai_brief_used' => ['nullable', 'boolean'],
+            'ad_usage_rights' => ['nullable', 'boolean'],
             'thumbnail' => ['nullable', 'image', 'max:5120'],
             'remove_thumbnail' => ['nullable', 'boolean'],
             'resources' => ['nullable', 'array', 'max:10'],

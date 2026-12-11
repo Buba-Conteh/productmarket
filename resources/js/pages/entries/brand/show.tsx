@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { EntryStatusBadge } from '@/components/entries/entry-status-badge';
+import { VideoOwnershipCard } from '@/components/entries/video-ownership-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -593,6 +594,8 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
 
                     {/* Sidebar */}
                     <div className="space-y-4">
+                        <VideoOwnershipCard campaign={campaign} entry={entry} />
+
                         {/* Creator info */}
                         <Card>
                             <CardHeader className="pb-3">

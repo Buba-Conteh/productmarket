@@ -40,6 +40,12 @@ final class StoreEntryRequest extends FormRequest
             'platform_ids.*' => ['string', 'exists:platforms,id'],
         ];
 
+        // Campaigns with ad usage rights need the creator's explicit consent
+        // to hand video ownership to the brand once the deal completes.
+        $rules['usage_rights_accepted'] = $campaign?->ad_usage_rights && ! $isDraft
+            ? ['accepted']
+            : ['nullable', 'boolean'];
+
         if ($campaign && $campaign->type === 'pitch') {
             $rules['proposed_bid'] = [$isDraft ? 'nullable' : 'required', 'numeric', 'min:1'];
             $rules['pitch_text'] = ['nullable', 'string', 'max:2000'];

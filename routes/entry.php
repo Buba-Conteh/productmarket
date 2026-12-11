@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Brand\ContentLibraryController;
 use App\Http\Controllers\Entry\BrandEntryController;
 use App\Http\Controllers\Entry\CreatorEntryController;
 use App\Http\Controllers\Entry\TikTokPublishController;
@@ -94,4 +95,16 @@ Route::middleware(['auth', 'verified', EnsureOnboardingComplete::class, 'role:br
 
         Route::post('/{entry}/request-edit', [BrandEntryController::class, 'requestEdit'])
             ->name('entries.brand.request-edit');
+    });
+
+// Brand content library — videos the brand owns (ad usage rights + completed deal)
+Route::middleware(['auth', 'verified', EnsureOnboardingComplete::class, 'role:brand'])
+    ->prefix('content-library')
+    ->group(function () {
+        Route::get('/', [ContentLibraryController::class, 'index'])
+            ->name('brand.content-library.index');
+
+        Route::get('/{entry}/download', [ContentLibraryController::class, 'download'])
+            ->name('brand.content-library.download')
+            ->middleware('throttle:60,1');
     });

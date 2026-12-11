@@ -84,6 +84,12 @@ final readonly class PayoutService
             // Track the pending amount on the creator's profile for dashboard reads.
             $entry->creator()->increment('pending_earnings', (float) $amounts->net);
 
+            // The brand has now paid for this entry — if the creator agreed to
+            // ad usage rights, ownership of the video passes to the brand.
+            if ($entry->usage_rights_accepted_at !== null && $entry->rights_transferred_at === null) {
+                $entry->update(['rights_transferred_at' => now()]);
+            }
+
             return $payout;
         });
     }

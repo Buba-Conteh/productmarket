@@ -42,6 +42,7 @@ final class CampaignService
                 'deadline' => $data['deadline'] ?? null,
                 'max_creators' => $data['max_creators'] ?? null,
                 'ai_brief_used' => $data['ai_brief_used'] ?? false,
+                'ad_usage_rights' => (bool) ($data['ad_usage_rights'] ?? false),
             ]);
 
             if (! empty($data['platform_ids'])) {
@@ -80,6 +81,7 @@ final class CampaignService
                 'deadline' => $data['deadline'] ?? $campaign->deadline,
                 'max_creators' => $data['max_creators'] ?? $campaign->max_creators,
                 'ai_brief_used' => $data['ai_brief_used'] ?? $campaign->ai_brief_used,
+                'ad_usage_rights' => (bool) ($data['ad_usage_rights'] ?? $campaign->ad_usage_rights),
             ]);
 
             if (isset($data['platform_ids'])) {

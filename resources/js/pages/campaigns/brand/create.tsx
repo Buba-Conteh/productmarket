@@ -15,6 +15,7 @@ import {
     X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { AdUsageRightsToggle } from '@/components/campaigns/ad-usage-rights-toggle';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -86,6 +87,7 @@ const initialFormData: CampaignFormData = {
     platform_ids: [],
     content_type_ids: [],
     ai_brief_used: false,
+    ad_usage_rights: false,
     prize_amount: '',
     runner_up_prize: '',
     initial_fee: '',
@@ -335,6 +337,7 @@ export default function CreateCampaign({ platforms, contentTypes }: Props) {
             'deadline',
             'max_creators',
             'ai_brief_used',
+            'ad_usage_rights',
             'prize_amount',
             'runner_up_prize',
             'initial_fee',
@@ -1222,6 +1225,11 @@ export default function CreateCampaign({ platforms, contentTypes }: Props) {
                                 ))}
                             </div>
                         </div>
+
+                        <AdUsageRightsToggle
+                            checked={form.ad_usage_rights}
+                            onChange={(v) => update('ad_usage_rights', v)}
+                        />
 
                         {/* Summary */}
                         <Card>

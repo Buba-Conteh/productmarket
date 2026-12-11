@@ -30,6 +30,7 @@ final class Campaign extends Model
         'published_at',
         'deadline',
         'max_creators',
+        'ad_usage_rights',
         'ai_brief_used',
         'thumbnail',
     ];
@@ -47,6 +48,7 @@ final class Campaign extends Model
             'published_at' => 'datetime',
             'deadline' => 'datetime',
             'ai_brief_used' => 'boolean',
+            'ad_usage_rights' => 'boolean',
         ];
     }
 

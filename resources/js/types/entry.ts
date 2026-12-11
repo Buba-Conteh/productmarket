@@ -139,6 +139,10 @@ export type Entry = {
     caption: string | null;
     tags: string[];
     requirements_acknowledged: boolean;
+    /** Creator agreed to hand video ownership to the brand. */
+    usage_rights_accepted_at?: string | null;
+    /** Ownership passed to the brand (deal completed). */
+    rights_transferred_at?: string | null;
     status: EntryStatus;
     rejection_reason: string | null;
     approved_at: string | null;
@@ -159,6 +163,7 @@ export type Entry = {
 export type EntryFormData = {
     save_draft: boolean;
     requirements_acknowledged: boolean;
+    usage_rights_accepted: boolean;
     video_duration_sec: string;
     caption: string;
     tags: string[];
