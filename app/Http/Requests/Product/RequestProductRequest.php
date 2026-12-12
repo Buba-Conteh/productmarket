@@ -20,6 +20,7 @@ final class RequestProductRequest extends FormRequest
     {
         return [
             'note' => ['nullable', 'string', 'max:1000'],
+            'variant_preference' => ['nullable', 'string', 'max:255'],
             // The creator must tick that they accept the shown terms.
             'accept_terms' => ['accepted'],
         ];

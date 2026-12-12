@@ -106,6 +106,7 @@ final class CreatorCampaignController extends Controller
             'applicationStatus' => $applicationStatus,
             'hasEntry' => $hasEntry,
             'productFulfillment' => $productFulfillment,
+            'creatorCountry' => $request->user()->country,
         ]);
     }
 }

@@ -1,4 +1,5 @@
 import type { CampaignProductPolicy } from './product';
+import type { FeaturedVideo } from './profile';
 
 export type CampaignType = 'contest' | 'ripple' | 'pitch';
 
@@ -117,24 +118,39 @@ export type Campaign = {
     product_policy?: CampaignProductPolicy | null;
 };
 
+export type CreatorProof = {
+    id: string;
+    display_name: string;
+    avatar: string | null;
+    country?: string | null;
+    bio?: string | null;
+    user?: {
+        id: string;
+        name: string;
+        avatar: string | null;
+    } | null;
+    niches?: { id: string; name: string }[];
+    social_accounts?: {
+        id: string;
+        handle: string;
+        follower_count: number;
+        platform: { id: string; name: string; slug: string } | null;
+    }[];
+    total_followers?: number;
+    completed_entries?: number;
+    featured_videos?: FeaturedVideo[];
+};
+
 export type CampaignApplication = {
     id: string;
     campaign_id: string;
     creator_profile_id: string;
     pitch: string | null;
+    proposed_rate?: string | null;
+    variant_preference?: string | null;
     status: 'pending' | 'approved' | 'rejected';
     created_at: string;
-    creator?: {
-        id: string;
-        display_name: string;
-        bio: string | null;
-        user?: {
-            id: string;
-            name: string;
-            avatar: string | null;
-        };
-        niches?: { id: string; name: string }[];
-    };
+    creator?: CreatorProof | null;
 };
 
 export type CampaignFormData = {
