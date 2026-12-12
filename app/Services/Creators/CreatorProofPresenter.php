@@ -6,6 +6,7 @@ namespace App\Services\Creators;
 
 use App\Models\CreatorProfile;
 use App\Models\Entry;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -27,7 +28,8 @@ final readonly class CreatorProofPresenter
      */
     public function forCreators(iterable $creators): array
     {
-        $collection = collect($creators)
+        // Eloquent collection, so loadMissing() below is available.
+        $collection = EloquentCollection::make($creators)
             ->filter(fn ($c) => $c instanceof CreatorProfile)
             ->unique('id')
             ->values();
