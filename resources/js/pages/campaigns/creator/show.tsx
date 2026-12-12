@@ -765,9 +765,15 @@ export default function CreatorCampaignShow({
                                                         )}
                                                     </Button>
                                                     <p className="text-center text-[11px] text-muted-foreground">
-                                                        Your profile &amp;
-                                                        sample videos are
-                                                        attached automatically.
+                                                        Your profile &amp;{' '}
+                                                        <Link
+                                                            href="/settings/highlights"
+                                                            className="underline underline-offset-2 hover:text-foreground"
+                                                        >
+                                                            default highlights
+                                                        </Link>{' '}
+                                                        are attached
+                                                        automatically.
                                                     </p>
                                                 </div>
                                             )}
