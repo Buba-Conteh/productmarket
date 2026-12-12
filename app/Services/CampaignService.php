@@ -386,10 +386,22 @@ final class CampaignService
     /**
      * Paginated list of campaigns for a brand.
      */
-    public function brandCampaigns(BrandProfile $brand, ?string $status = null, int $perPage = 12): LengthAwarePaginator
-    {
+    public function brandCampaigns(
+        BrandProfile $brand,
+        ?string $status = null,
+        int $perPage = 12,
+        ?string $search = null,
+    ): LengthAwarePaginator {
         $query = $brand->campaigns()
-            ->with(['platforms', 'contentTypes'])
+            ->with([
+                'platforms',
+                'contentTypes',
+                'contestDetails',
+                'rippleDetails',
+                'pitchDetails',
+                'escrowTransaction:id,campaign_id,status,total_held,total_released,total_refunded',
+                'productPolicy',
+            ])
             ->withCount('entries')
             ->latest();
 
@@ -397,7 +409,11 @@ final class CampaignService
             $query->where('status', $status);
         }
 
-        return $query->paginate($perPage);
+        if ($search !== null && $search !== '') {
+            $query->where('title', 'like', '%'.$search.'%');
+        }
+
+        return $query->paginate($perPage)->withQueryString();
     }
 
     /**

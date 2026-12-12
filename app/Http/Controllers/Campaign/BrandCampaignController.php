@@ -31,9 +31,15 @@ final class BrandCampaignController extends Controller
     public function index(Request $request): Response
     {
         $brand = $request->user()->brandProfile;
-        $status = $request->query('status', 'all');
+        $status = (string) $request->query('status', 'all');
+        $search = trim((string) $request->query('search', ''));
 
-        $campaigns = $this->campaignService->brandCampaigns($brand, $status);
+        $campaigns = $this->campaignService->brandCampaigns(
+            $brand,
+            $status,
+            12,
+            $search !== '' ? $search : null,
+        );
 
         $statusCounts = $brand->campaigns()
             ->selectRaw('status, count(*) as count')
@@ -43,7 +49,10 @@ final class BrandCampaignController extends Controller
 
         return Inertia::render('campaigns/brand/index', [
             'campaigns' => $campaigns,
-            'filters' => ['status' => $status],
+            'filters' => [
+                'status' => $status,
+                'search' => $search !== '' ? $search : null,
+            ],
             'counts' => [
                 'all' => array_sum($statusCounts),
                 'draft' => $statusCounts['draft'] ?? 0,
