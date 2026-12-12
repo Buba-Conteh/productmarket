@@ -9,6 +9,8 @@ use App\Models\Campaign;
 use App\Models\CampaignApplication;
 use App\Notifications\ApplicationReviewed;
 use App\Notifications\ApplicationSubmitted;
+use App\Services\Creators\CreatorProofPresenter;
+use App\Services\ProductFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -32,13 +34,30 @@ final class CampaignApplicationController extends Controller
             ->exists();
         abort_if($existing, 409, 'You have already applied to this campaign.');
 
-        $validated = $request->validate([
+        $policy = $campaign->productPolicy;
+        $creatorCountry = $request->user()->country;
+
+        if ($policy !== null && $creatorCountry !== null && $creatorCountry !== '') {
+            abort_unless(
+                $policy->shipsTo($creatorCountry),
+                422,
+                'This campaign ships a product that is not available in your country.',
+            );
+        }
+
+        $rules = [
             'pitch' => ['nullable', 'string', 'max:2000'],
-        ]);
+            'proposed_rate' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
+            'variant_preference' => ['nullable', 'string', 'max:255'],
+        ];
+
+        $validated = $request->validate($rules);
 
         $application = $campaign->applications()->create([
             'creator_profile_id' => $creatorProfile->id,
             'pitch' => $validated['pitch'] ?? null,
+            'proposed_rate' => $validated['proposed_rate'] ?? null,
+            'variant_preference' => $validated['variant_preference'] ?? null,
             'status' => 'pending',
         ]);
 
@@ -50,10 +69,13 @@ final class CampaignApplicationController extends Controller
     }
 
     /**
-     * Brand views applications for a campaign.
+     * Brand views applications for a campaign with full creator proof.
      */
-    public function index(Request $request, Campaign $campaign): Response
-    {
+    public function index(
+        Request $request,
+        Campaign $campaign,
+        CreatorProofPresenter $proofPresenter,
+    ): Response {
         abort_unless($campaign->type === 'pitch', 403);
         abort_unless(
             $request->user()->brandProfile?->id === $campaign->brand_profile_id,
@@ -61,26 +83,85 @@ final class CampaignApplicationController extends Controller
             'You do not own this campaign.'
         );
 
-        $applications = $campaign->applications()
-            ->with(['creator.user', 'creator.niches'])
-            ->latest()
-            ->paginate(20);
+        $status = (string) $request->query('status', 'all');
+
+        $campaign->load(['pitchDetails', 'productPolicy']);
+
+        $query = $campaign->applications()
+            ->with(['creator.user:id,name,avatar,country', 'creator.niches:id,name', 'creator.user.socialAccounts.platform:id,name,slug'])
+            ->latest();
+
+        if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            $query->where('status', $status);
+        }
+
+        $applications = $query->paginate(20)->withQueryString();
+
+        $proofs = $proofPresenter->forCreators(
+            collect($applications->items())->pluck('creator')->filter()->all(),
+        );
+
+        $applications->through(function (CampaignApplication $app) use ($proofs): array {
+            return [
+                'id' => $app->id,
+                'campaign_id' => $app->campaign_id,
+                'creator_profile_id' => $app->creator_profile_id,
+                'pitch' => $app->pitch,
+                'proposed_rate' => $app->proposed_rate,
+                'variant_preference' => $app->variant_preference,
+                'status' => $app->status,
+                'created_at' => $app->created_at?->toIso8601String(),
+                'creator' => $proofs[$app->creator_profile_id] ?? null,
+            ];
+        });
+
+        $rawCounts = $campaign->applications()
+            ->selectRaw('status, count(*) as count')
+            ->groupBy('status')
+            ->pluck('count', 'status')
+            ->toArray();
 
         return Inertia::render('campaigns/brand/applications', [
             'campaign' => $campaign,
             'applications' => $applications,
+            'filters' => ['status' => $status],
+            'counts' => [
+                'all' => array_sum($rawCounts),
+                'pending' => (int) ($rawCounts['pending'] ?? 0),
+                'approved' => (int) ($rawCounts['approved'] ?? 0),
+                'rejected' => (int) ($rawCounts['rejected'] ?? 0),
+            ],
         ]);
     }
 
     /**
-     * Brand approves an application.
+     * Brand approves an application. When the campaign ships a free product,
+     * also allocate a unit and create an approved fulfillment in one step.
      */
-    public function approve(Request $request, Campaign $campaign, CampaignApplication $application): RedirectResponse
-    {
+    public function approve(
+        Request $request,
+        Campaign $campaign,
+        CampaignApplication $application,
+        ProductFulfillmentService $fulfillments,
+    ): RedirectResponse {
         $this->authorizeBrandAction($request, $campaign, $application);
 
-        $application->update(['status' => 'approved']);
+        if ($campaign->productPolicy !== null && $application->creator !== null) {
+            $fulfillments->createApprovedForPitch(
+                $application->creator,
+                $campaign,
+                $request->user(),
+                $application->pitch,
+                $application->variant_preference,
+            );
 
+            $application->update(['status' => 'approved']);
+            $this->notifyCreator($application);
+
+            return back()->with('success', 'Application approved & product slot reserved. The creator can now enter their delivery address.');
+        }
+
+        $application->update(['status' => 'approved']);
         $this->notifyCreator($application);
 
         return back()->with('success', 'Application approved. The creator can now submit an entry.');

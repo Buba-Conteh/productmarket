@@ -19,10 +19,26 @@ final class ProductFulfillmentResource extends JsonResource
 {
     private bool $withPrivateDetails = false;
 
+    /** @var array<string, mixed>|null */
+    private ?array $creatorProof = null;
+
     /** Include the delivery address and event history (detail pages only). */
     public function withPrivateDetails(): self
     {
         $this->withPrivateDetails = true;
+
+        return $this;
+    }
+
+    /**
+     * Attach rich creator proof (avatar, country, social reach, niches,
+     * completed entries, and featured videos) for brand review views.
+     *
+     * @param  array<string, mixed>|null  $proof
+     */
+    public function withCreatorProof(?array $proof): self
+    {
+        $this->creatorProof = $proof;
 
         return $this;
     }
@@ -43,6 +59,7 @@ final class ProductFulfillmentResource extends JsonResource
             'shipment_status' => $this->shipment_status,
             'terms' => $this->terms,
             'request_note' => $this->request_note,
+            'variant_preference' => $this->variant_preference,
             'terms_accepted_at' => $this->terms_accepted_at?->toIso8601String(),
             'approved_at' => $this->approved_at?->toIso8601String(),
             'rejected_at' => $this->rejected_at?->toIso8601String(),
@@ -64,11 +81,11 @@ final class ProductFulfillmentResource extends JsonResource
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancellation_reason' => $this->cancellation_reason,
             'created_at' => $this->created_at?->toIso8601String(),
-            'creator' => $creator ? [
+            'creator' => $this->creatorProof ?? ($creator ? [
                 'id' => $creator->id,
                 'display_name' => $creator->display_name,
                 'avatar' => $creator->user?->avatar,
-            ] : null,
+            ] : null),
             'entry' => $entry ? [
                 'id' => $entry->id,
                 'status' => $entry->status,

@@ -54,6 +54,7 @@ final class ProductFulfillment extends Model
         'shipment_status',
         'terms',
         'request_note',
+        'variant_preference',
         'terms_accepted_at',
         'approved_at',
         'approved_by_user_id',

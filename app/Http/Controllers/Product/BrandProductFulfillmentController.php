@@ -13,6 +13,7 @@ use App\Http\Requests\Product\ResolveProblemRequest;
 use App\Http\Resources\ProductFulfillmentResource;
 use App\Models\Campaign;
 use App\Models\ProductFulfillment;
+use App\Services\Creators\CreatorProofPresenter;
 use App\Services\ProductFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ final class BrandProductFulfillmentController extends Controller
 {
     public function __construct(
         private readonly ProductFulfillmentService $service,
+        private readonly CreatorProofPresenter $proofPresenter,
     ) {}
 
     public function index(Request $request, Campaign $campaign): Response
@@ -33,9 +35,18 @@ final class BrandProductFulfillmentController extends Controller
         $this->authorizeBrand($request, $campaign);
 
         $fulfillments = $campaign->productFulfillments()
-            ->with(['creator.user:id,avatar', 'entry:id,status,submitted_at'])
+            ->with([
+                'creator.user:id,name,avatar,country',
+                'creator.niches:id,name',
+                'creator.user.socialAccounts.platform:id,name,slug',
+                'entry:id,status,submitted_at',
+            ])
             ->latest()
             ->get();
+
+        $proofs = $this->proofPresenter->forCreators(
+            $fulfillments->pluck('creator')->filter()->all(),
+        );
 
         return Inertia::render('products/brand/index', [
             'campaign' => [
@@ -44,7 +55,11 @@ final class BrandProductFulfillmentController extends Controller
                 'status' => $campaign->status,
             ],
             'policy' => $campaign->productPolicy,
-            'fulfillments' => ProductFulfillmentResource::collection($fulfillments)->resolve($request),
+            'fulfillments' => $fulfillments
+                ->map(fn (ProductFulfillment $f) => ProductFulfillmentResource::make($f)
+                    ->withCreatorProof($proofs[$f->creator_profile_id] ?? null)
+                    ->resolve($request))
+                ->all(),
         ]);
     }
 
@@ -52,7 +67,18 @@ final class BrandProductFulfillmentController extends Controller
     {
         $this->authorizeBrand($request, $campaign, $fulfillment);
 
-        $fulfillment->load(['creator.user:id,avatar', 'entry', 'address', 'events.actor:id,name']);
+        $fulfillment->load([
+            'creator.user:id,name,avatar,country',
+            'creator.niches:id,name',
+            'creator.user.socialAccounts.platform:id,name,slug',
+            'entry',
+            'address',
+            'events.actor:id,name',
+        ]);
+
+        $proofs = $fulfillment->creator
+            ? $this->proofPresenter->forCreators([$fulfillment->creator])
+            : [];
 
         return Inertia::render('products/brand/show', [
             'campaign' => [
@@ -60,7 +86,10 @@ final class BrandProductFulfillmentController extends Controller
                 'title' => $campaign->title,
                 'status' => $campaign->status,
             ],
-            'fulfillment' => ProductFulfillmentResource::make($fulfillment)->withPrivateDetails()->resolve($request),
+            'fulfillment' => ProductFulfillmentResource::make($fulfillment)
+                ->withPrivateDetails()
+                ->withCreatorProof($proofs[$fulfillment->creator_profile_id] ?? null)
+                ->resolve($request),
         ]);
     }
 

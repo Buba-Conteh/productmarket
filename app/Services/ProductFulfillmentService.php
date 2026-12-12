@@ -71,8 +71,12 @@ final readonly class ProductFulfillmentService
     /**
      * Creator asks for the product, accepting the terms shown to them.
      */
-    public function request(CreatorProfile $creator, Campaign $campaign, ?string $note): ProductFulfillment
-    {
+    public function request(
+        CreatorProfile $creator,
+        Campaign $campaign,
+        ?string $note,
+        ?string $variantPreference = null,
+    ): ProductFulfillment {
         $policy = $campaign->productPolicy;
 
         abort_unless($policy !== null, 404, 'This campaign does not include a product.');
@@ -86,12 +90,21 @@ final readonly class ProductFulfillmentService
             abort_unless($approved, 403, 'Your Pitch application must be approved before you request the product.');
         }
 
+        $creatorCountry = $creator->user?->country;
+        if ($creatorCountry !== null && $creatorCountry !== '') {
+            abort_unless(
+                $policy->shipsTo($creatorCountry),
+                422,
+                'This product does not ship to your country.',
+            );
+        }
+
         $exists = ProductFulfillment::where('campaign_id', $campaign->id)
             ->where('creator_profile_id', $creator->id)
             ->exists();
         abort_if($exists, 409, 'You have already requested this product.');
 
-        $fulfillment = DB::transaction(function () use ($creator, $campaign, $policy, $note): ProductFulfillment {
+        $fulfillment = DB::transaction(function () use ($creator, $campaign, $policy, $note, $variantPreference): ProductFulfillment {
             $fulfillment = ProductFulfillment::create([
                 'campaign_id' => $campaign->id,
                 'creator_profile_id' => $creator->id,
@@ -100,6 +113,7 @@ final readonly class ProductFulfillmentService
                 'shipment_status' => ProductFulfillment::SHIPMENT_AWAITING_ADDRESS,
                 'terms' => $policy->termsSnapshot(),
                 'request_note' => $note,
+                'variant_preference' => $variantPreference,
                 'terms_accepted_at' => now(),
             ]);
 
@@ -109,6 +123,63 @@ final readonly class ProductFulfillmentService
         });
 
         $this->notifyBrand($fulfillment, 'requested');
+
+        return $fulfillment;
+    }
+
+    /**
+     * Unified Pitch + Shipping approval: when a brand approves a Pitch
+     * application on a product-enabled campaign, allocate a unit and create an
+     * immediately approved fulfillment so the creator goes straight to entering
+     * their shipping address instead of waiting through a second approval.
+     */
+    public function createApprovedForPitch(
+        CreatorProfile $creator,
+        Campaign $campaign,
+        User $brandUser,
+        ?string $note = null,
+        ?string $variantPreference = null,
+    ): ProductFulfillment {
+        $existing = ProductFulfillment::where('campaign_id', $campaign->id)
+            ->where('creator_profile_id', $creator->id)
+            ->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $fulfillment = DB::transaction(function () use ($creator, $campaign, $brandUser, $note, $variantPreference): ProductFulfillment {
+            $policy = CampaignProductPolicy::where('campaign_id', $campaign->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($policy->max_units !== null) {
+                $allocated = ProductFulfillment::where('campaign_id', $campaign->id)
+                    ->where('status', ProductFulfillment::STATUS_APPROVED)
+                    ->count();
+                abort_if($allocated >= $policy->max_units, 422, 'All product units for this campaign are already allocated.');
+            }
+
+            $fulfillment = ProductFulfillment::create([
+                'campaign_id' => $campaign->id,
+                'creator_profile_id' => $creator->id,
+                'method' => $policy->fulfillment_method,
+                'status' => ProductFulfillment::STATUS_APPROVED,
+                'shipment_status' => ProductFulfillment::SHIPMENT_AWAITING_ADDRESS,
+                'terms' => $policy->termsSnapshot(),
+                'request_note' => $note,
+                'variant_preference' => $variantPreference,
+                'terms_accepted_at' => now(),
+                'approved_at' => now(),
+                'approved_by_user_id' => $brandUser->id,
+            ]);
+
+            $this->log($fulfillment, $brandUser, 'approved');
+
+            return $fulfillment;
+        });
+
+        $this->notifyCreator($fulfillment, 'approved');
 
         return $fulfillment;
     }

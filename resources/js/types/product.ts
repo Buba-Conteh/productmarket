@@ -1,3 +1,5 @@
+import type { CreatorProof } from './campaign';
+
 export type FulfillmentMethod = 'brand_ships';
 
 export type CampaignProductPolicy = {
@@ -84,6 +86,7 @@ export type ProductFulfillment = {
     shipment_status: ShipmentStatus;
     terms: ProductTerms;
     request_note: string | null;
+    variant_preference?: string | null;
     terms_accepted_at: string | null;
     approved_at: string | null;
     rejected_at: string | null;
@@ -105,7 +108,7 @@ export type ProductFulfillment = {
     cancelled_at: string | null;
     cancellation_reason: string | null;
     created_at: string;
-    creator: { id: string; display_name: string; avatar: string | null } | null;
+    creator: CreatorProof | null;
     entry: { id: string; status: string; submitted_at: string | null } | null;
     /** Detail pages only. */
     address?: ShippingAddress | null;

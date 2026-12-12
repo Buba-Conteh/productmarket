@@ -34,6 +34,7 @@ final class CreatorProductFulfillmentController extends Controller
             $request->user()->creatorProfile,
             $campaign,
             $request->validated('note'),
+            $request->validated('variant_preference'),
         );
 
         return redirect()
