@@ -131,6 +131,7 @@ export type EntryVideoItem = {
 export type FeaturedVideo = {
     id: string;
     source: 'entry' | 'platform';
+    source_id?: string;
     platform: string | null;
     title: string | null;
     thumbnail_url: string | null;
@@ -141,4 +142,5 @@ export type FeaturedVideo = {
     like_count: number;
     comment_count: number;
     duration_sec: number | null;
+    posted_at?: string | null;
 };

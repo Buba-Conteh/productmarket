@@ -1,17 +1,17 @@
-# Current Feature — Shipping Application & Brand Review UX Overhaul
+# Current Feature — Creator Default Highlights
 
-**Status:** 🟡 Implemented — awaiting review & staging verification (see context/features/shipping-apply-review-ux.md)
-**Branch:** `feature/shipping-apply-review-ux`
+**Status:** 🟡 Implemented — awaiting review & staging verification (see context/features/creator-default-highlights.md)
+**Branch:** `feature/creator-default-highlights`
 
 ## Goals
 
-1. Show full creator proof (avatar, country, social reach, niches, profile/media-kit links, and playable inline 9:16 sample videos) on both Brand Pitch Applications and Brand Product Requests.
-2. Add upfront shipping country eligibility checks and structured variant preference + Pitch proposed rate inputs when creators apply.
-3. Unify Pitch + Shipping into a single brand approval (approving a Pitch applicant automatically reserves 1 product unit and unlocks their shipping address form).
-4. Upgrade the UI/UX of Applications, Brand Product Shipments, and Brand/Creator Product Status pages.
+1. Allow creators to pick and order up to 6 default highlight videos from their connected TikTok account's synced videos.
+2. Lead with pinned highlights everywhere `FeaturedVideoService` is used (Creator Directory, Brand Pitch Applications, Brand Product Requests, Public Profile), with automatic fallback when unpinned.
+3. Provide a clean `/settings/highlights` picker, Featured Highlights section on the creator profile, and direct discoverability links.
 
 ## History
 
+- Shipping Application & Brand Review UX Overhaul — merged into `staging`, see context/features/shipping-apply-review-ux.md
 - Campaign Flow UI/UX Overhaul — merged into `staging`, see context/features/campaign-flow-ui-ux.md
 - Brand-shipped product samples & platform deadline rules — implemented on `staging`, see context/features/product-shipping-samples.md and context/features/deadlines-and-time-limits.md
 - Brand video ownership & content library — implemented on `feature/brand-video-ownership`, see context/features/brand-video-ownership.md

@@ -5,9 +5,13 @@ import {
     Eye,
     MapPin,
     Share2,
+    Sparkles,
     TrendingUp,
     User,
 } from 'lucide-react';
+import { useState } from 'react';
+import { FeaturedVideoPlayer } from '@/components/creators/featured-video-player';
+import { FeaturedVideoThumb } from '@/components/creators/featured-video-thumb';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { ConnectedAccountRow } from '@/components/social/connected-account-row';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -20,18 +24,30 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { EntryVideoCard } from '@/components/videos/entry-video-card';
 import { PlatformVideoCard } from '@/components/videos/platform-video-card';
 import { VideoRail } from '@/components/videos/video-rail';
 import { formatCompactNumber as formatCount } from '@/lib/format';
 import type { CreatorPublicProfile, EntryPortfolioItem } from '@/types';
-import type { CreatorVideoRail, EntryVideoItem } from '@/types/profile';
+import type {
+    CreatorVideoRail,
+    EntryVideoItem,
+    FeaturedVideo,
+} from '@/types/profile';
 
 type Props = {
     creator: CreatorPublicProfile;
     entries: EntryPortfolioItem[];
     videoRails: CreatorVideoRail[];
     platformVideos: EntryVideoItem[];
+    highlights?: FeaturedVideo[];
+    isOwner?: boolean;
 };
 
 const CAMPAIGN_TYPE_LABELS: Record<string, string> = {
@@ -45,7 +61,11 @@ export default function CreatorProfileShow({
     entries,
     videoRails,
     platformVideos,
+    highlights = [],
+    isOwner = false,
 }: Props) {
+    const [activeHighlight, setActiveHighlight] =
+        useState<FeaturedVideo | null>(null);
     const initials = creator.display_name
         .split(' ')
         .map((w) => w[0])
@@ -169,8 +189,53 @@ export default function CreatorProfileShow({
                     </Card>
                 )}
 
+                {/* Featured Highlights — creator-chosen (or auto-picked) reel */}
+                {(highlights.length > 0 || isOwner) && (
+                    <Card>
+                        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <Sparkles className="size-4 text-primary" />
+                                    Featured highlights
+                                </CardTitle>
+                                <CardDescription>
+                                    Top videos showcased across brand
+                                    applications and discovery.
+                                </CardDescription>
+                            </div>
+                            {isOwner && (
+                                <Button variant="outline" size="sm" asChild>
+                                    <Link href="/settings/highlights">
+                                        Edit highlights
+                                    </Link>
+                                </Button>
+                            )}
+                        </CardHeader>
+                        <CardContent>
+                            {highlights.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Select your favorite TikTok videos so brands
+                                    see your best work first.
+                                </p>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                                    {highlights.map((video) => (
+                                        <FeaturedVideoThumb
+                                            key={video.id}
+                                            video={video}
+                                            onClick={() =>
+                                                setActiveHighlight(video)
+                                            }
+                                        />
+                                    ))}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                )}
+
                 {/* Video showcase — one rail per connected platform, plus the
-                    videos made through ProductMarket itself. */}
+                    videos made through Trendnko itself. */}
                 {(videoRails.length > 0 || platformVideos.length > 0) && (
                     <Card>
                         <CardHeader>
@@ -186,7 +251,7 @@ export default function CreatorProfileShow({
                                         <>
                                             <Clapperboard className="size-4 text-primary" />
                                             <h3 className="text-sm font-semibold">
-                                                Made on ProductMarket
+                                                Made on Trendnko
                                             </h3>
                                         </>
                                     }
@@ -311,6 +376,28 @@ export default function CreatorProfileShow({
                     )}
                 </div>
             </div>
+
+            <Dialog
+                open={activeHighlight !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setActiveHighlight(null);
+                    }
+                }}
+            >
+                <DialogContent className="overflow-hidden p-0 sm:max-w-sm">
+                    <DialogHeader className="border-b px-4 py-3">
+                        <DialogTitle className="truncate pr-6 text-sm font-semibold">
+                            {activeHighlight?.title ?? creator.display_name}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="aspect-[9/16] max-h-[75vh] w-full bg-black">
+                        {activeHighlight && (
+                            <FeaturedVideoPlayer video={activeHighlight} />
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

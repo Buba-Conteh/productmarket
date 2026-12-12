@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\HighlightsController;
 use App\Http\Controllers\Settings\PayoutAccountController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
@@ -32,6 +33,8 @@ Route::middleware(['auth', 'verified', EnsureOnboardingComplete::class])->group(
 
     Route::middleware('role:creator')->group(function () {
         Route::get('settings/social-accounts', [SocialAccountsController::class, 'edit'])->name('social-accounts.edit');
+        Route::get('settings/highlights', [HighlightsController::class, 'edit'])->name('settings.highlights.edit');
+        Route::put('settings/highlights', [HighlightsController::class, 'update'])->name('settings.highlights.update');
 
         Route::prefix('settings/payout-account')->name('settings.payout-account.')->group(function () {
             Route::get('/', [PayoutAccountController::class, 'edit'])->name('edit');

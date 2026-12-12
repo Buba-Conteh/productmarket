@@ -5,20 +5,31 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Profiles;
 
 use App\Models\CreatorProfile;
+use App\Services\Creators\FeaturedVideoService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 final class CreatorProfileController
 {
-    public function show(CreatorProfile $creatorProfile): Response
-    {
+    public function show(
+        Request $request,
+        CreatorProfile $creatorProfile,
+        FeaturedVideoService $featuredVideos,
+    ): Response {
         $creatorProfile->load([
             'user:id,name,avatar,country',
             'niches:id,name,slug',
             'user.socialAccounts.platform:id,name,slug',
             'user.socialAccounts.videos' => fn ($q) => $q->orderByDesc('posted_at')->limit(12),
         ]);
+
+        $highlights = array_slice(
+            $featuredVideos->forCreators([$creatorProfile])[$creatorProfile->id] ?? [],
+            0,
+            6,
+        );
 
         $liveEntries = $creatorProfile->entries()
             ->where('status', 'live')
@@ -100,7 +111,7 @@ final class CreatorProfileController
             ->filter(fn (array $rail) => $rail['videos']->isNotEmpty())
             ->values();
 
-        // Videos produced through ProductMarket itself — entry uploads that
+        // Videos produced through Trendnko itself — entry uploads that
         // live in our own bucket, so they play inline rather than linking out.
         $platformVideos = $creatorProfile->entries()
             ->whereIn('status', ['live', 'won', 'approved'])
@@ -144,6 +155,8 @@ final class CreatorProfileController
             'entries' => $liveEntries,
             'videoRails' => $videoRails,
             'platformVideos' => $platformVideos,
+            'highlights' => $highlights,
+            'isOwner' => $request->user()?->id === $creatorProfile->user_id,
         ]);
     }
 
