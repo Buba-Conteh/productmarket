@@ -6,18 +6,26 @@ namespace App\Services;
 
 use App\Models\BrandProfile;
 use App\Models\Campaign;
+use App\Models\CampaignContestDetail;
+use App\Models\CampaignPitchDetail;
+use App\Models\CampaignRippleDetail;
 use App\Models\EscrowTransaction;
 use App\Models\PlatformSetting;
 use App\Notifications\CampaignCancelled;
 use App\Notifications\CampaignClosed;
+use Carbon\CarbonInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Cashier\Exceptions\IncompletePayment;
+use RuntimeException;
 use Stripe\Exception\ApiErrorException;
 
 final class CampaignService
 {
+    /** @var list<string> */
+    private const array CANCELLABLE_STATUSES = ['draft', 'active', 'pending_escrow'];
+
     public function __construct(
         private readonly ProductFulfillmentService $productFulfillment,
         private readonly ProductFundingService $productFunding,
@@ -203,16 +211,20 @@ final class CampaignService
         );
 
         // A cancelled campaign had its escrow refunded, so republishing must
-        // collect the deposit again. Charge before opening the transaction.
+        // collect a deposit again — only what its earlier deposits no longer
+        // cover. Charge before opening the transaction.
         $paymentIntentId = null;
-        $escrowAmount = 0.0;
+        $escrowAmount = '0.00';
         if ($campaign->status === 'cancelled') {
-            $escrowAmount = $this->calculateEscrowAmount($campaign);
-            $paymentIntentId = $this->fundEscrow($campaign, $escrowAmount);
+            $escrowAmount = $this->republishEscrowAmount($campaign);
+
+            if (bccomp($escrowAmount, '0', 2) > 0) {
+                $paymentIntentId = $this->fundEscrow($campaign, (float) $escrowAmount);
+            }
         }
 
         return DB::transaction(function () use ($campaign, $escrowAmount, $paymentIntentId) {
-            if ($campaign->status === 'cancelled') {
+            if ($paymentIntentId !== null) {
                 EscrowTransaction::create([
                     'campaign_id' => $campaign->id,
                     'brand_profile_id' => $campaign->brand_profile_id,
@@ -237,39 +249,25 @@ final class CampaignService
      * Money owed to creators is kept in escrow: payouts not yet transferred
      * and accepted Pitch bids not yet paid (an accepted bid is locked in
      * escrow). Nothing new is approved or paid after cancelling.
+     *
+     * The cancellation is claimed under the campaign's lock, so a second
+     * click, an approval, a milestone payout or a winner pick can't act on
+     * money that is being refunded. Stripe is asked for the refund after
+     * the transaction; if it refuses, the cancellation is taken back.
      */
     public function cancel(Campaign $campaign): Campaign
     {
         abort_unless(
-            in_array($campaign->status, ['draft', 'active', 'pending_escrow']),
+            in_array($campaign->status, self::CANCELLABLE_STATUSES, true),
             403,
             'This campaign cannot be cancelled.'
         );
 
-        $cancelled = DB::transaction(function () use ($campaign) {
-            $escrow = $campaign->escrowTransaction;
+        $claim = DB::transaction(fn (): array => $this->claimCancellation($campaign));
 
-            if ($escrow && $escrow->status !== 'refunded') {
-                $refundable = $this->escrow->refundableOnCancel($campaign, $escrow);
+        $this->refundCancellation($campaign, $claim);
 
-                $stripeRefundId = null;
-
-                if (bccomp($refundable, '0', 2) > 0) {
-                    $stripeRefundId = $this->issueStripeRefund($escrow, $refundable);
-                }
-
-                $escrow->update([
-                    'total_refunded' => bcadd((string) $escrow->total_refunded, $refundable, 2),
-                    'stripe_refund_id' => $stripeRefundId,
-                    'status' => 'refunded',
-                    'refunded_at' => now(),
-                ]);
-            }
-
-            $campaign->update(['status' => 'cancelled']);
-
-            return $campaign->fresh();
-        });
+        $cancelled = $campaign->refresh();
 
         // Return unreserved product reimbursement funds to the brand. Money
         // still reserved for authorized purchases is refunded later, as each
@@ -355,23 +353,106 @@ final class CampaignService
     }
 
     /**
-     * Issue a Stripe refund for unspent escrow. Returns the Stripe refund ID on success.
-     * Skips silently for placeholder PaymentIntent IDs (pre-Stripe-integration campaigns).
+     * Mark the campaign cancelled and record the refund of its latest
+     * deposit (what is not owed to creators), under the campaign's lock.
+     *
+     * @return array{status: string, deposit: EscrowTransaction|null, refundable: string, refunded_at: CarbonInterface|null}
      */
-    private function issueStripeRefund(EscrowTransaction $escrow, string $refundable): ?string
+    private function claimCancellation(Campaign $campaign): array
     {
+        $this->lockTerms($campaign);
+
+        // Read under the lock: another request may have just cancelled it.
+        $status = (string) Campaign::whereKey($campaign->id)->lockForUpdate()->value('status');
+
+        abort_unless(
+            in_array($status, self::CANCELLABLE_STATUSES, true),
+            403,
+            'This campaign cannot be cancelled.'
+        );
+
+        // Same order as EscrowService::release(), which also locks deposits.
+        $deposit = EscrowTransaction::where('campaign_id', $campaign->id)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->last();
+
+        $claim = ['status' => $status, 'deposit' => null, 'refundable' => '0.00', 'refunded_at' => null];
+
+        if ($deposit !== null && $deposit->status !== 'refunded') {
+            $claim['deposit'] = $deposit;
+            $claim['refundable'] = $this->escrow->refundableOnCancel($campaign, $deposit);
+            $claim['refunded_at'] = $deposit->refunded_at;
+
+            $this->escrow->recordCancelRefund($deposit, $claim['refundable']);
+        }
+
+        Campaign::whereKey($campaign->id)->update(['status' => 'cancelled']);
+
+        return $claim;
+    }
+
+    /**
+     * Send the refund recorded by claimCancellation() to the brand's card.
+     * If Stripe refuses it, the refund and the cancellation are taken back,
+     * so the escrow never shows money it did not return and the brand can
+     * try again. Placeholder deposits (escrow stub mode) hold no real money.
+     *
+     * @param  array{status: string, deposit: EscrowTransaction|null, refundable: string, refunded_at: CarbonInterface|null}  $claim
+     */
+    private function refundCancellation(Campaign $campaign, array $claim): void
+    {
+        $deposit = $claim['deposit'];
+
+        if ($deposit === null || bccomp($claim['refundable'], '0', 2) <= 0) {
+            return;
+        }
+
         try {
-            return $this->escrow->refundToBrand($escrow, $refundable);
-        } catch (ApiErrorException $e) {
+            $refundId = $this->escrow->refundToBrand($deposit, $claim['refundable']);
+        } catch (ApiErrorException|RuntimeException $e) {
             Log::error('Stripe escrow refund failed', [
-                'escrow_id' => $escrow->id,
-                'campaign_id' => $escrow->campaign_id,
-                'refundable' => $refundable,
+                'escrow_id' => $deposit->id,
+                'campaign_id' => $campaign->id,
+                'refundable' => $claim['refundable'],
                 'error' => $e->getMessage(),
             ]);
 
-            return null;
+            DB::transaction(function () use ($campaign, $claim, $deposit): void {
+                $this->lockTerms($campaign);
+
+                Campaign::whereKey($campaign->id)
+                    ->where('status', 'cancelled')
+                    ->update(['status' => $claim['status']]);
+
+                $this->escrow->undoCancelRefund($deposit, $claim['refundable'], $claim['refunded_at']);
+            });
+
+            abort(422, "We couldn't refund the campaign budget, so the campaign has not been cancelled. Please try again in a few minutes.");
         }
+
+        if ($refundId !== null) {
+            $deposit->update(['stripe_refund_id' => $refundId]);
+        }
+    }
+
+    /**
+     * Lock the campaign's terms row. Every action that commits or refunds
+     * campaign money takes this lock first — approvals, milestone payouts,
+     * winner picks, the prize split and cancelling — so they run one at a
+     * time and each sees what the others did.
+     */
+    private function lockTerms(Campaign $campaign): void
+    {
+        $terms = match ($campaign->type) {
+            'contest' => CampaignContestDetail::query(),
+            'ripple' => CampaignRippleDetail::query(),
+            'pitch' => CampaignPitchDetail::query(),
+            default => null,
+        };
+
+        $terms?->where('campaign_id', $campaign->id)->lockForUpdate()->first();
     }
 
     /**
@@ -497,6 +578,21 @@ final class CampaignService
             'pitch' => (float) ($campaign->pitchDetails?->budget_cap ?? 0),
             default => 0,
         };
+    }
+
+    /**
+     * What republishing a cancelled campaign collects. A live campaign is
+     * funded with its whole budget, net of refunds; what it already spent,
+     * or still owes creators, stays counted in its earlier deposits, and
+     * still counts against its budget. So only the difference is charged —
+     * charging the full budget again would collect money it can never spend.
+     */
+    private function republishEscrowAmount(Campaign $campaign): string
+    {
+        $budget = number_format($this->calculateEscrowAmount($campaign), 2, '.', '');
+        $missing = bcsub($budget, $this->escrow->netDeposited($campaign), 2);
+
+        return bccomp($missing, '0', 2) > 0 ? $missing : '0.00';
     }
 
     /**

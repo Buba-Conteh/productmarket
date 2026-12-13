@@ -11,6 +11,7 @@ use App\Notifications\EntryApproved;
 use App\Notifications\EntryLive;
 use App\Notifications\EntrySubmitted;
 use App\Notifications\PayoutProcessed;
+use App\Services\EntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -364,6 +365,22 @@ it('keeps an accepted bid in escrow when the campaign is cancelled, so the creat
         ->and(bcadd($escrow->total_released, $escrow->total_refunded, 2))->toBe($escrow->total_held);
 });
 
+it('refuses to accept a bid that loaded the campaign before it was cancelled', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch');
+    $entry = Flow::placeBid($brand, Flow::creator(), $campaign, '300');
+
+    // The accept request loaded the entry, with the live campaign, just before the brand cancelled.
+    $stale = Entry::with('campaign')->find($entry->id);
+    Flow::cancel($brand, $campaign);
+
+    Flow::expectAbort(403, 'This campaign is no longer running.', fn () => app(EntryService::class)->approvePitch($stale));
+
+    expect($entry->fresh()->status)->toBe('pending_review')
+        ->and($entry->pitchDetails()->first()->accepted_bid)->toBeNull()
+        ->and($campaign->escrowTransaction()->first()->total_refunded)->toBe('1000.00');
+});
+
 it('refuses to pay a deal whose escrow was already refunded in full', function () {
     $brand = Flow::brand();
     $campaign = Flow::launch($brand, 'pitch');
@@ -416,4 +433,20 @@ it('keeps bids inside the brand’s bid range and accepted bids inside the budge
     Flow::acceptBid($brand, $third, ['accepted_bid' => '100']);                         // $1,000: the whole cap
     expect($third->pitchDetails()->first()->accepted_bid)->toBe('100.00')
         ->and(Payout::count())->toBe(0);
+});
+
+it('keeps a bid inside the budget cap when the campaign sets no maximum bid', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch', ['max_bid' => null]); // budget cap $1,000
+    $creator = Flow::creator();
+    Flow::approveApplication($brand, Flow::apply($creator, $campaign));
+
+    $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign, ['proposed_bid' => '1500']))
+        ->assertSessionHasErrors(['proposed_bid' => "Your bid can't be more than \$1,000.00, the campaign's total budget."]);
+    expect(Entry::count())->toBe(0);
+
+    // The whole budget is still a valid bid.
+    $entry = Flow::submitEntry($creator, $campaign, ['proposed_bid' => '1000']);
+    expect($entry->pitchDetails()->first()->proposed_bid)->toBe('1000.00');
 });

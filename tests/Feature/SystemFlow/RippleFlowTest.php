@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Jobs\SyncAllLiveEntriesJob;
+use App\Models\Entry;
 use App\Models\EntryRippleEarning;
 use App\Models\Payout;
 use App\Models\ViewSyncLog;
@@ -11,6 +12,7 @@ use App\Notifications\EntrySubmitted;
 use App\Notifications\PayoutProcessed;
 use App\Services\EntryService;
 use App\Services\PayoutService;
+use App\Services\Social\ViewSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -430,6 +432,35 @@ it('stops approving entries and paying milestones once the campaign is cancelled
 
     $escrow = $campaign->escrowTransaction()->first();
     expect((int) $entry->platforms()->first()->pivot->verified_view_count)->toBe(250_000)
+        ->and(Payout::pluck('payout_type')->all())->toBe(['ripple_initial_fee'])
+        ->and($pending->fresh()->status)->toBe('pending_review')
+        ->and($escrow->total_refunded)->toBe('950.00')
+        ->and($escrow->total_released)->toBe('50.00');
+});
+
+it('refuses an approval or a milestone that loaded the campaign before it was cancelled', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple');
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    $live = Flow::submitEntry($creator, $campaign);
+    Flow::approveRipple($brand, $live);
+    Flow::markLive($creator, $live);
+    $pending = Flow::submitEntry(Flow::creator('Pending Pat'), $campaign);
+
+    // An approval request and a view sync loaded their entry, with the live
+    // campaign, just before the brand cancelled.
+    $staleLive = Entry::with('campaign')->find($live->id);
+    $stalePending = Entry::with('campaign')->find($pending->id);
+    Flow::cancel($brand, $campaign);
+
+    Flow::expectAbort(403, 'This campaign is no longer running.', fn () => app(EntryService::class)->approveRipple($stalePending));
+
+    Flow::fakeTikTokViews(250_000);
+    app(ViewSyncService::class)->syncEntry($staleLive);
+
+    $escrow = $campaign->escrowTransaction()->first();
+    expect((int) $live->platforms()->first()->pivot->verified_view_count)->toBe(250_000)
         ->and(Payout::pluck('payout_type')->all())->toBe(['ripple_initial_fee'])
         ->and($pending->fresh()->status)->toBe('pending_review')
         ->and($escrow->total_refunded)->toBe('950.00')

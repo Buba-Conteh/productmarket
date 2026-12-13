@@ -12,12 +12,22 @@ use App\Services\BillingService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\FakeStripe;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(RoleSeeder::class);
+
+    // The billing page loads live plan prices; never reach Stripe. Unknown
+    // prices make the page fall back to the configured ones.
+    FakeStripe::install()->replyAlways('/v1/prices', ['error' => [
+        'type' => 'invalid_request_error',
+        'message' => 'No such price',
+    ]], 404);
 });
+
+afterEach(fn () => FakeStripe::uninstall());
 
 function quickWinsCreator(): User
 {

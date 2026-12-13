@@ -1,6 +1,6 @@
 # System Flow Defect Fixes (BUG-01 – BUG-20)
 
-**Status:** 🟢 Implemented on `fix/system-flow-defects` (not yet merged)
+**Status:** 🟢 Merged into `staging`. Follow-ups from two code reviews: `context/features/payment-review-followups.md`
 **Date:** 2026-12-13
 **Source:** the 20 defects found by the full system flow run, see `context/full-system-flow-test-report.md` §5. The six design gaps in §6 need product decisions and are not part of this work.
 

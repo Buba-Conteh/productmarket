@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Social;
 
 use App\Jobs\ProcessPayoutJob;
+use App\Models\Campaign;
 use App\Models\CampaignRippleDetail;
 use App\Models\Entry;
 use App\Models\EntryRippleEarning;
@@ -159,20 +160,23 @@ final class ViewSyncService
      */
     private function detectAndQueueMilestones(Entry $entry): array
     {
-        $campaign = $entry->campaign;
-
-        // A cancelled campaign's budget has been refunded to the brand.
-        if (! in_array($campaign?->status, ['active', 'closed'], true)) {
-            return [];
-        }
-
         // Locking the terms serialises milestone payments for the campaign, so
-        // overlapping syncs can't pay the same milestone or overspend the budget.
-        $rippleDetails = CampaignRippleDetail::where('campaign_id', $campaign->id)
+        // overlapping syncs can't pay the same milestone or overspend the
+        // budget, and a cancel can't refund the budget while they are paid.
+        $rippleDetails = CampaignRippleDetail::where('campaign_id', $entry->campaign_id)
             ->lockForUpdate()
             ->first();
 
         if (! $rippleDetails instanceof CampaignRippleDetail) {
+            return [];
+        }
+
+        // A cancelled campaign's budget has been refunded to the brand. Read
+        // under the lock: the campaign loaded with the entry is from before
+        // the platform API calls, and a cancel may have committed since.
+        $status = Campaign::whereKey($entry->campaign_id)->value('status');
+
+        if (! in_array($status, ['active', 'closed'], true)) {
             return [];
         }
 

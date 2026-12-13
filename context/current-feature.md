@@ -1,41 +1,42 @@
-# Current Feature — System Flow Defect Fixes
+# Current Feature — Payment Review Follow-ups
 
-**Status:** 🟢 Committed, not yet pushed or merged (see context/features/system-flow-defect-fixes.md)
-**Branch:** `fix/system-flow-defects` (from `test/full-system-flow`, which adds the system flow suite on top of `staging`)
-**Source:** the 20 defects in context/full-system-flow-test-report.md (§5). The design gaps in §6 need product decisions and are not part of this fix.
+**Status:** 🟢 Implemented, awaiting commit approval (see context/features/payment-review-followups.md)
+**Branch:** `fix/payment-review-followups` (from `staging`)
+**Source:** two code reviews of the system flow defect fixes (context/features/system-flow-defect-fixes.md). Only the findings confirmed as valid are in scope.
 
 ## Goals
 
-Fix every defect so that no flow pays a creator more than once, or more than the brand put into escrow, and the remaining wrong behaviour is corrected. Each fix is proven by turning its reproduction in `tests/Feature/SystemFlow/KnownDefectsTest.php` into a test of the correct behaviour.
+1. **A failed transfer never strands a held payout:** a payout released when the balance reached the minimum payout is sent on its automatic retry, whatever the balance is by then.
+2. **Cancelling never records a refund Stripe refused:** if Stripe refuses the refund, the campaign stays as it was and the brand can try again. The Stripe call runs after the database transaction, not inside it.
+3. **Cancelling can't race:** cancel locks the campaign's terms row. A second cancel, an approval, a milestone payout, a winner pick, the prize split and the deadline job wait for it and re-read the campaign status, so nothing is approved or paid against money being refunded.
+4. **Republishing a cancelled campaign charges only what is missing:** the budget, less what the brand still has in earlier deposits net of refunds.
+5. **A contest prize is paid once:** picking a winner claims the entry under the contest terms lock, which the prize split and the deadline job also take.
+6. **Form checks:** a Pitch bid can't be more than the campaign's total budget. (The upfront-fee check on edit stays as it was: the form leaves the budget out only when the brand cleared it, and a draft then saves the budget as $0, so refusing the fee is right. See the feature doc.)
+7. **Tests don't call Stripe:** the brand onboarding and creator billing tests use `FakeStripe`.
 
-1. **Pitch payment once, and only for a real post** (BUG-01, BUG-02): "Confirm post & pay" can never pay a deal twice and is hidden once paid; marking a Pitch entry live requires the posted link.
-2. **No resubmitting a submitted entry** (BUG-03): the entry form refuses creators who already submitted; a draft save never downgrades a submitted entry.
-3. **View sync never re-pays milestones** (BUG-04, BUG-10): platform API errors are logged as failed syncs; stored view counts never go down; milestones are counted on the entry's total views across platforms against the milestones already paid.
-4. **Bids and fees stay inside the budget** (BUG-07, BUG-08, BUG-09): Pitch bids must sit in the brand's range and accepted bids within the budget cap; Ripple fees can't exceed the budget and approvals stop when the budget can't cover another fee; $0 fees create no payout.
-5. **Cancelling keeps money owed to creators** (BUG-05, BUG-06): cancel refunds only what is not owed; nothing new is approved or paid on a cancelled campaign; the latest deposit is the one refunded.
-6. **Escrow and payout bookkeeping** (BUG-12, BUG-15, BUG-16, BUG-17): unawarded contest prize money is refunded when the contest completes; reaching the minimum payout releases every held payout; fee + net always equals gross; escrow status follows releases.
-7. **Smaller fixes** (BUG-11, BUG-13, BUG-14, BUG-18, BUG-19, BUG-20): plan limit and subscription checked on publish; correct prize in the "You won" email; entries limited to the campaign's platforms and content types; draft saves don't close edit requests; discovery search works on every database; refused submissions leave no uploaded file.
+Not in scope: the product decisions in `KnownDefectsTest.php` (GAP-01, 02, 03, 06), and the two review points found not to be valid (a refund ID overwritten with null; the escrow check on Pitch payments).
 
 ## Decisions
 
-- **Pitch payment stays automatic on posting.** Commit `3f1629d` deliberately removed the brand confirmation step, so BUG-01/BUG-02 are fixed within that design: the old confirm action is kept only as a once-only fallback, and a posted link is now required to go live.
-- **An accepted Pitch bid is locked in escrow** (database-schema.md: "Accepted bid locks in escrow"; `approvePitch()`: "accept the bid, lock escrow"). Cancelling a campaign therefore keeps accepted, unpaid bids reserved and the creator can still post and be paid. Payouts not yet transferred are reserved the same way.
-- **No unique index on `entry_ripple_earnings`.** Code guards and locks prevent duplicate milestones instead; rows written before the fix can already repeat milestone numbers. Milestones already paid are counted, not read from the highest number.
-- **Fee rounding:** the fee is rounded half up to the cent and the creator gets the rest.
-- **Not added:** a `max_payout_per_creator ≥ initial_fee` rule (no error slot for that field in the wizard, and a low cap never overpays).
-- **Extra fix found on the way:** `EntryService::submit()` now marks open edit requests addressed, because the entry wizard resubmits through the store route.
+- **One lock per campaign for money:** the terms row (`campaign_ripple_details`, `campaign_pitch_details` or `campaign_contest_details`), always taken before the campaign row and the deposits, so locks are taken in the same order everywhere.
+- **Refund after the transaction:** the cancellation and its refund are recorded under the lock, then Stripe is called. If Stripe refuses, both are taken back and the brand sees an error, as a failed escrow charge on publish does.
+- **Republish amount:** the budget minus what the campaign's deposits still count (held minus refunded). Money already spent or still owed to creators stays in the earlier deposits, so only the difference is charged; nothing at all when the deposits already cover the budget.
 
 ## Progress
 
-- [x] All 20 defects fixed; reproductions replaced by expected-behaviour tests in the flow test files
-- [x] `KnownDefectsTest.php` trimmed to the open design gaps (GAP-01, 02, 03, 06)
-- [x] System flow suite and full suite green; Pint, ESLint, Prettier and `tsc` clean on changed files
-- [x] Docs: feature doc, test report §10, view-tracking and milestone docs updated
-- [x] Committed on `fix/system-flow-defects`
-- [ ] Push and test on `staging`, then merge to `main` (each step needs approval)
+- [x] Held payout retry
+- [x] Cancel: refund failure, refund outside the transaction, locks
+- [x] Approvals, milestones, winner pick, prize split and deadline job re-check the status under the lock
+- [x] Republish charges only what is missing
+- [x] Form checks (bid vs budget; upfront fee check kept)
+- [x] Tests for each fix (each fails on the old code); older Stripe tests use `FakeStripe`
+- [x] Full suite (404 passed), Pint, build
+- [x] Docs
+- [ ] Commit (awaiting approval), then test on `staging` before `main`
 
 ## History
 
+- System Flow Defect Fixes (BUG-01 – BUG-20) — merged into `staging`, see context/features/system-flow-defect-fixes.md
 - Product Purchase Reimbursement (Slice 2) — merged into `staging`, see context/features/product-shipping-and-reimbursement.md
 - Creator Default Highlights (TikTok video picker) — merged into `staging`, see context/features/creator-default-highlights.md
 - Shipping Application & Brand Review UX Overhaul — merged into `staging`, see context/features/shipping-apply-review-ux.md

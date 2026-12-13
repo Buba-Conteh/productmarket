@@ -51,9 +51,11 @@ final readonly class ContestWinnerWindowService
             $details->update(['winner_window_started_at' => now()]);
         }
 
-        // Stop new entries once the contest is over.
+        // Stop new entries once the contest is over. Only a contest that is
+        // still active is closed, so a cancel that committed after this
+        // campaign was loaded isn't overwritten.
         if ($campaign->status === 'active') {
-            $campaign->update(['status' => 'closed']);
+            Campaign::whereKey($campaign->id)->where('status', 'active')->update(['status' => 'closed']);
         }
 
         $settings = PlatformSetting::current();
@@ -89,6 +91,13 @@ final readonly class ContestWinnerWindowService
                 ->first();
 
             if ($details === null || ! $details->isUndecided()) {
+                return null;
+            }
+
+            // A cancelled contest's prize has gone back to the brand. Read
+            // under the lock: the campaign passed in may be from before a
+            // cancel committed.
+            if (! in_array(Campaign::whereKey($campaign->id)->value('status'), ['active', 'closed'], true)) {
                 return null;
             }
 

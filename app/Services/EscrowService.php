@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Campaign;
 use App\Models\EscrowTransaction;
 use App\Models\Payout;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -81,6 +82,20 @@ final readonly class EscrowService
             EscrowTransaction::where('campaign_id', $campaign->id)
                 ->get()
                 ->map(fn (EscrowTransaction $deposit) => $this->nonNegative($this->remaining($deposit)))
+        );
+    }
+
+    /**
+     * What the brand has put into the campaign's deposits, net of refunds:
+     * the money the campaign has spent, still owes creators or can still
+     * spend.
+     */
+    public function netDeposited(Campaign $campaign): string
+    {
+        return $this->sum(
+            EscrowTransaction::where('campaign_id', $campaign->id)
+                ->get()
+                ->map(fn (EscrowTransaction $deposit) => bcsub((string) $deposit->total_held, (string) $deposit->total_refunded, 2))
         );
     }
 
@@ -173,6 +188,35 @@ final readonly class EscrowService
         $deposit->total_refunded = bcadd((string) $deposit->total_refunded, $unawarded, 2);
         $deposit->stripe_refund_id = $refundId ?? $deposit->stripe_refund_id;
         $deposit->refunded_at = now();
+        $this->settle($deposit);
+        $deposit->save();
+    }
+
+    /**
+     * Record the refund a cancellation makes from its latest deposit. Called
+     * under the campaign's lock, before Stripe is asked for the refund, so
+     * nothing else can count that money as available in the meantime.
+     */
+    public function recordCancelRefund(EscrowTransaction $deposit, string $amount): void
+    {
+        $deposit->update([
+            'total_refunded' => bcadd((string) $deposit->total_refunded, $amount, 2),
+            'status' => 'refunded',
+            'refunded_at' => now(),
+        ]);
+    }
+
+    /**
+     * Take back a cancel refund that Stripe refused: the money is still in
+     * the deposit, and its status follows what has been paid out since.
+     */
+    public function undoCancelRefund(EscrowTransaction $deposit, string $amount, ?CarbonInterface $refundedAt): void
+    {
+        $deposit = EscrowTransaction::whereKey($deposit->getKey())->lockForUpdate()->firstOrFail();
+
+        $deposit->total_refunded = $this->nonNegative(bcsub((string) $deposit->total_refunded, $amount, 2));
+        $deposit->refunded_at = $refundedAt;
+        $deposit->status = 'held';
         $this->settle($deposit);
         $deposit->save();
     }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Jobs\ResolveContestDeadlineJob;
+use App\Models\Campaign;
 use App\Models\Entry;
 use App\Models\Payout;
 use App\Notifications\EntryEditRequested;
@@ -12,6 +13,7 @@ use App\Notifications\EntryRejected;
 use App\Notifications\EntrySubmitted;
 use App\Notifications\EntryWon;
 use App\Notifications\PayoutProcessed;
+use App\Services\ContestWinnerWindowService;
 use App\Services\EntryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -167,6 +169,27 @@ it('allows only one winner per contest', function () {
 
     expect(Payout::where('payout_type', 'contest_prize')->count())->toBe(1)
         ->and($second->fresh()->status)->toBe('not_selected');
+});
+
+it('refuses a second winner pick that loaded the contest before the first pick completed it', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest');
+    $ava = Flow::submitEntry(Flow::creator('Ava'), $campaign);
+    $ben = Flow::submitEntry(Flow::creator('Ben'), $campaign);
+
+    // A second request (a double click, a teammate) loaded the contest and
+    // Ben's entry while both were still open.
+    $staleCampaign = Campaign::find($campaign->id);
+    $staleBen = Entry::find($ben->id);
+
+    Flow::selectWinner($brand, $ava);
+
+    Flow::expectAbort(403, 'Campaign must be active or closed to select a winner.', fn () => app(EntryService::class)
+        ->selectContestWinner($staleCampaign, $staleBen));
+
+    expect(Payout::where('payout_type', 'contest_prize')->sole()->entry_id)->toBe($ava->id)
+        ->and($campaign->contestDetails()->first()->winner_entry_id)->toBe($ava->id)
+        ->and($ben->fresh()->status)->toBe('not_selected');
 });
 
 it('rejects an entry with a reason the creator is told about', function () {
@@ -465,6 +488,41 @@ it('closes a contest at its deadline without choosing a winner, leaving the pick
 
     ResolveContestDeadlineJob::dispatchSync($campaign->id);
     expect(Payout::count())->toBe(1);
+});
+
+it('leaves a contest cancelled when it was cancelled before its deadline job ran', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest');
+    Flow::submitEntry(Flow::creator(), $campaign);
+    $campaign->update(['deadline' => now()->subHour()]);
+
+    // The hourly dispatcher queued the job while the contest was still live.
+    Flow::cancel($brand, $campaign);
+    ResolveContestDeadlineJob::dispatchSync($campaign->id);
+
+    expect($campaign->fresh()->status)->toBe('cancelled')
+        ->and(Payout::count())->toBe(0);
+});
+
+it('never closes or splits the prize of a contest that was cancelled after it was loaded', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest');
+    $entries = [Flow::submitEntry(Flow::creator('Ava'), $campaign), Flow::submitEntry(Flow::creator('Ben'), $campaign)];
+    $campaign->update(['deadline' => now()->subHour()]);
+
+    // The winner-window sweep loaded the contest just before the brand cancelled it.
+    $stale = Campaign::with('contestDetails')->find($campaign->id);
+    Flow::cancel($brand, $campaign);
+
+    $windows = app(ContestWinnerWindowService::class);
+    $windows->process($stale);
+    $windows->splitPrize($stale);
+
+    expect($campaign->fresh()->status)->toBe('cancelled')
+        ->and(Payout::count())->toBe(0)
+        ->and($campaign->contestDetails()->first()->prize_split_at)->toBeNull()
+        ->and(array_map(fn (Entry $entry) => $entry->fresh()->status, $entries))->toBe(['pending_review', 'pending_review'])
+        ->and($campaign->escrowTransaction()->first()->total_refunded)->toBe('1250.00');
 });
 
 // ── Prizes, notices and entry checks ─────────────────────────────────────
