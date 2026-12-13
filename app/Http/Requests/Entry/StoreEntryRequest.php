@@ -84,6 +84,18 @@ final class StoreEntryRequest extends FormRequest
                 $bidRules[] = 'lte:'.$terms->max_bid;
             }
 
+            // Escrow holds the budget cap, so a bid above it could never be accepted.
+            $budgetCap = $terms?->budget_cap;
+
+            if ($budgetCap !== null && (float) $budgetCap > 0) {
+                $bidRules[] = function (string $attribute, mixed $value, Closure $fail) use ($budgetCap): void {
+                    if (is_numeric($value) && (float) $value > (float) $budgetCap) {
+                        $cap = '$'.number_format((float) $budgetCap, 2);
+                        $fail("Your bid can't be more than {$cap}, the campaign's total budget.");
+                    }
+                };
+            }
+
             $rules['proposed_bid'] = $bidRules;
             $rules['pitch_text'] = ['nullable', 'string', 'max:2000'];
         }

@@ -7,13 +7,23 @@ use App\Models\User;
 use Database\Seeders\IndustrySeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\FakeStripe;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(RoleSeeder::class);
     $this->seed(IndustrySeeder::class);
+
+    // The billing step loads live plan prices; never reach Stripe. Unknown
+    // prices make the page fall back to the configured ones.
+    FakeStripe::install()->replyAlways('/v1/prices', ['error' => [
+        'type' => 'invalid_request_error',
+        'message' => 'No such price',
+    ]], 404);
 });
+
+afterEach(fn () => FakeStripe::uninstall());
 
 function createBrandUser(): User
 {

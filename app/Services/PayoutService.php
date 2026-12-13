@@ -221,9 +221,13 @@ final readonly class PayoutService
         // Reimbursements repay money the creator already spent for the brand,
         // so they are never held back by the minimum payout threshold.
         $minimumApplies = ! $isReimbursement && $minPayout > 0;
+        $belowMinimum = $minimumApplies && (float) $creator->pending_earnings < $minPayout;
 
-        if ($minimumApplies && ! $ignoreMinimum && (float) $creator->pending_earnings < $minPayout) {
-            // Balance below minimum — hold payout until threshold is reached.
+        // Balance below minimum — hold payout until threshold is reached. An
+        // automatic retry is not held again: its first attempt already got
+        // past this check (or was released by another payout), and the payout
+        // that took the balance over the minimum may have been paid since.
+        if ($belowMinimum && ! $ignoreMinimum && $payout->retry_count === 0) {
             return;
         }
 
@@ -279,7 +283,7 @@ final readonly class PayoutService
 
         // This payout took the balance over the minimum, so send everything
         // that was held below it too — otherwise the rest stays stranded.
-        if ($minimumApplies && ! $ignoreMinimum) {
+        if ($minimumApplies && ! $belowMinimum && ! $ignoreMinimum) {
             $this->releaseHeldBelowMinimum($creator, $payout);
         }
     }

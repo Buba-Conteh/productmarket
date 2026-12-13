@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Jobs\ProcessPayoutJob;
 use App\Models\Campaign;
+use App\Models\CampaignContestDetail;
 use App\Models\CampaignPitchDetail;
 use App\Models\CampaignRippleDetail;
 use App\Models\CreatorProfile;
@@ -159,16 +160,17 @@ final readonly class EntryService
     {
         abort_unless($entry->type === 'ripple', 403, 'This entry is not a Ripple entry.');
         abort_unless($entry->status === 'pending_review', 403, 'Only pending entries can be approved.');
-        $this->ensureCampaignIsRunning($entry->campaign);
 
         $payout = null;
 
         $entry = DB::transaction(function () use ($entry, &$payout) {
             // Locking the terms serialises approvals, so two can't both spend
-            // the last of the budget.
+            // the last of the budget, and waits for a cancel in progress.
             $rippleDetails = CampaignRippleDetail::where('campaign_id', $entry->campaign_id)
                 ->lockForUpdate()
                 ->first();
+
+            $this->ensureCampaignIsRunning($entry->campaign_id);
 
             $gross = bcadd((string) ($rippleDetails?->initial_fee ?? '0'), '0', 2);
 
@@ -231,14 +233,15 @@ final readonly class EntryService
     {
         abort_unless($entry->type === 'pitch', 403, 'This entry is not a Pitch entry.');
         abort_unless($entry->status === 'pending_review', 403, 'Only pending entries can be approved.');
-        $this->ensureCampaignIsRunning($entry->campaign);
 
         $entry = DB::transaction(function () use ($entry, $acceptedBid) {
             // Locking the terms serialises acceptances, so two can't share the
-            // last of the budget.
+            // last of the budget, and waits for a cancel in progress.
             $terms = CampaignPitchDetail::where('campaign_id', $entry->campaign_id)
                 ->lockForUpdate()
                 ->first();
+
+            $this->ensureCampaignIsRunning($entry->campaign_id);
 
             $pitchDetails = $entry->pitchDetails;
             $bid = number_format($acceptedBid ?? (float) ($pitchDetails?->proposed_bid ?? 0), 2, '.', '');
@@ -392,9 +395,23 @@ final readonly class EntryService
         );
 
         $payouts = DB::transaction(function () use ($campaign, $entry): array {
-            $entry->update(['status' => 'won']);
+            // Locking the contest terms serialises winner picks with the prize
+            // split, the deadline job and cancelling, so the prize is paid once.
+            $contestDetails = CampaignContestDetail::where('campaign_id', $campaign->id)
+                ->lockForUpdate()
+                ->first();
 
-            $contestDetails = $campaign->contestDetails;
+            // Read under the lock: another pick, the split or a cancel may have
+            // committed since this request loaded the campaign.
+            abort_unless(
+                in_array(Campaign::whereKey($campaign->id)->value('status'), ['active', 'closed'], true)
+                    && ($contestDetails?->isUndecided() ?? true),
+                403,
+                'Campaign must be active or closed to select a winner.'
+            );
+
+            $this->claimStatus($entry, ['pending_review'], ['status' => 'won'], 'Only pending entries can be selected as winners.');
+
             if ($contestDetails) {
                 $contestDetails->update([
                     'winner_entry_id' => $entry->id,
@@ -688,12 +705,14 @@ final readonly class EntryService
 
     /**
      * Entries can only be approved while the campaign runs: a cancelled
-     * campaign's budget has gone back to the brand.
+     * campaign's budget has gone back to the brand. Call it holding the
+     * campaign's terms lock: the status is read fresh, because a cancel may
+     * have committed since the campaign was loaded.
      */
-    private function ensureCampaignIsRunning(Campaign $campaign): void
+    private function ensureCampaignIsRunning(string $campaignId): void
     {
         abort_unless(
-            in_array($campaign->status, ['active', 'closed'], true),
+            in_array(Campaign::whereKey($campaignId)->value('status'), ['active', 'closed'], true),
             403,
             'This campaign is no longer running.'
         );

@@ -153,6 +153,37 @@ it('sends every held payout once the creator’s balance reaches the minimum pay
         ->and($creator->fresh()->total_earned)->toBe('212.50');
 });
 
+it('sends a released payout on its automatic retry, even once the balance is back below the minimum', function () {
+    PlatformSetting::current()->update(['min_creator_payout' => '100.00']);
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple');
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    $entry = Flow::submitEntry($creator, $campaign);
+    Flow::approveRipple($brand, $entry);            // $42.50 net: held
+    Flow::markLive($creator, $entry);
+    $held = Payout::sole();
+
+    // The milestone's transfer goes through and releases the held fee, whose
+    // first transfer is declined. Its retry comes after the milestone was
+    // paid, when the balance ($42.50) is below the minimum again.
+    FakeStripe::current()
+        ->replyOnce('/v1/transfers', ['id' => 'tr_test_milestone', 'object' => 'transfer'])
+        ->replyOnce('/v1/transfers', ['error' => ['type' => 'invalid_request_error', 'message' => 'Insufficient platform balance.']], 400);
+
+    Flow::fakeTikTokViews(100_000);
+    SyncAllLiveEntriesJob::dispatchSync();          // $170 net milestone: balance $212.50
+
+    $held->refresh();
+    expect($held->status)->toBe('paid')
+        ->and($held->retry_count)->toBe(1)
+        ->and($held->transfer_attempts)->toBe(2)
+        ->and(Payout::pluck('status')->unique()->all())->toBe(['paid'])
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(3)
+        ->and($creator->fresh()->pending_earnings)->toBe('0.00')
+        ->and($creator->fresh()->total_earned)->toBe('212.50');
+});
+
 it('settles a $0 payout without a Stripe transfer, and always sends Stripe the amount', function () {
     $brand = Flow::brand();
     $campaign = Flow::launch($brand, 'contest', ['runner_up_prize' => null]);

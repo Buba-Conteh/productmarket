@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\EscrowTransaction;
 use App\Notifications\CampaignCancelled;
 use App\Notifications\CampaignClosed;
+use App\Services\CampaignService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -421,6 +422,87 @@ it('refunds the latest deposit on cancel → republish → cancel, whatever orde
         ->and(array_map(fn (array $refund) => $refund['params']['payment_intent'], $refunds))->toBe(['pi_test_deposit_1', 'pi_test_deposit_2'])
         ->and($deposits->pluck('status')->all())->toBe(['refunded', 'refunded'])
         ->and($deposits->pluck('total_refunded')->all())->toBe(['1250.00', '1250.00']);
+});
+
+it('keeps the campaign live and its escrow untouched when Stripe refuses the cancel refund (real Stripe mode)', function () {
+    $brand = Flow::brand();
+    $stripe = Flow::useRealEscrow($brand, 'pi_test_escrow_1');
+    $campaign = Flow::launch($brand, 'contest');
+    $creator = Flow::creator();
+    Flow::submitEntry($creator, $campaign);
+    $stripe->replyOnce('/v1/refunds', ['error' => [
+        'type' => 'invalid_request_error',
+        'code' => 'balance_insufficient',
+        'message' => 'Your Stripe balance is too low to refund this payment.',
+    ]], 400);
+
+    Flow::expectAbort(422, "We couldn't refund the campaign budget, so the campaign has not been cancelled. Please try again in a few minutes.", fn () => $this->actingAs($brand)
+        ->post(route('campaigns.brand.cancel', $campaign)));
+
+    $escrow = $campaign->escrowTransaction()->first();
+    expect($campaign->fresh()->status)->toBe('active')
+        ->and($escrow->status)->toBe('held')
+        ->and($escrow->total_refunded)->toBe('0.00')
+        ->and($escrow->refunded_at)->toBeNull()
+        ->and($escrow->stripe_refund_id)->toBeNull();
+    Notification::assertNotSentTo($creator->user, CampaignCancelled::class);
+
+    // The brand tries again and Stripe accepts the refund.
+    Flow::cancel($brand, $campaign);
+
+    $escrow->refresh();
+    $refunds = $stripe->callsTo('/v1/refunds', 'POST');
+    expect($campaign->fresh()->status)->toBe('cancelled')
+        ->and($escrow->status)->toBe('refunded')
+        ->and($escrow->total_refunded)->toBe('1250.00')
+        ->and($escrow->stripe_refund_id)->toStartWith('re_fake_')
+        ->and($refunds)->toHaveCount(2)
+        ->and($refunds[1]['params']['amount'])->toBe(125000);
+    Notification::assertSentTo($creator->user, CampaignCancelled::class);
+});
+
+it('refunds a campaign once when a second cancel loaded it before the first one finished (real Stripe mode)', function () {
+    $brand = Flow::brand();
+    $stripe = Flow::useRealEscrow($brand, 'pi_test_escrow_1');
+    $campaign = Flow::launch($brand, 'contest');
+    $creator = Flow::creator();
+    Flow::submitEntry($creator, $campaign);
+
+    // A double click: both requests loaded the campaign while it was live.
+    $first = Campaign::find($campaign->id);
+    $second = Campaign::find($campaign->id);
+    $campaigns = app(CampaignService::class);
+
+    $campaigns->cancel($first);
+    Flow::expectAbort(403, 'This campaign cannot be cancelled.', fn () => $campaigns->cancel($second));
+
+    expect($stripe->callsTo('/v1/refunds', 'POST'))->toHaveCount(1)
+        ->and($campaign->escrowTransaction()->first()->total_refunded)->toBe('1250.00')
+        ->and($campaign->fresh()->status)->toBe('cancelled');
+    Notification::assertSentToTimes($creator->user, CampaignCancelled::class, 1);
+});
+
+it('charges only what earlier deposits no longer cover when a part-refunded campaign is republished (real Stripe mode)', function () {
+    $brand = Flow::brand();
+    $stripe = Flow::useRealEscrow($brand, 'pi_test_deposit_1', 'pi_test_deposit_2');
+    $campaign = Flow::launch($brand, 'ripple', ['initial_fee' => '400']); // $1,000 budget
+    $creator = Flow::creator('No Bank Yet', payoutReady: false);
+    Flow::approveRipple($brand, Flow::submitEntry($creator, $campaign)); // $400 fee owed: no payout account
+
+    // Cancelling keeps the $400 owed in escrow and refunds the other $600.
+    Flow::cancel($brand, $campaign);
+    expect($stripe->callsTo('/v1/refunds', 'POST')[0]['params']['amount'])->toBe(60000);
+
+    $this->actingAs($brand)->post(route('campaigns.brand.republish', $campaign))
+        ->assertRedirect(route('campaigns.brand.show', $campaign));
+
+    // The $400 still counts against the $1,000 budget, so only $600 is charged.
+    $charges = $stripe->callsTo('/v1/payment_intents', 'POST');
+    $deposits = EscrowTransaction::where('campaign_id', $campaign->id)->orderBy('id')->get();
+    expect(array_map(fn (array $charge) => $charge['params']['amount'], $charges))->toBe([100000, 60000])
+        ->and($deposits->pluck('total_held')->all())->toBe(['1000.00', '600.00'])
+        ->and($deposits->pluck('status')->all())->toBe(['refunded', 'held'])
+        ->and($campaign->fresh()->status)->toBe('active');
 });
 
 it('cancels a draft without any escrow movement', function () {
