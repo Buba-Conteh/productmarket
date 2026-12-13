@@ -1,32 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import {
-    ArrowUpRight,
-    Calendar,
-    CheckCircle2,
-    FileEdit,
-    Megaphone,
-    Plus,
-    Search,
-    TrendingUp,
-    Trophy,
-    Users,
-    X,
-} from 'lucide-react';
+import { Megaphone, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
-import { CampaignThumbnail } from '@/components/campaigns/campaign-thumbnail';
-import { FreeProductBadge } from '@/components/campaigns/free-product-badge';
+import { BrandCampaignCard } from '@/components/campaigns/brand-campaign-card';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PaginationNav } from '@/components/shared/pagination-nav';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import {
-    campaignBudgetSummary,
-    formatDeadlineMeta,
-    formatUsdCompact,
-} from '@/lib/campaign-format';
-import { campaignStatusStyle, campaignTypeLabel } from '@/lib/campaign-type';
 import { cn } from '@/lib/utils';
 import type { Campaign, PaginatedData } from '@/types';
 
@@ -44,12 +23,6 @@ const STATUS_TABS: { key: string; label: string }[] = [
     { key: 'completed', label: 'Completed' },
     { key: 'cancelled', label: 'Cancelled' },
 ];
-
-const TYPE_ICONS: Record<string, React.ElementType> = {
-    contest: Trophy,
-    ripple: TrendingUp,
-    pitch: Megaphone,
-};
 
 export default function BrandCampaignIndex({
     campaigns,
@@ -116,8 +89,8 @@ export default function BrandCampaignIndex({
                             Campaigns
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Launch creator briefs, monitor escrow, and review
-                            incoming videos.
+                            Launch creator briefs, track campaign spend, and
+                            review incoming videos.
                         </p>
                     </div>
                     <Button
@@ -258,227 +231,12 @@ export default function BrandCampaignIndex({
                     />
                 ) : (
                     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {campaigns.data.map((campaign) => {
-                            const TypeIcon =
-                                TYPE_ICONS[campaign.type] ?? Trophy;
-                            const budget = campaignBudgetSummary(campaign);
-                            const deadline = formatDeadlineMeta(
-                                campaign.deadline,
-                            );
-                            const escrow = campaign.escrow_transaction;
-                            const held = Number(escrow?.total_held ?? 0);
-                            const released = Number(
-                                escrow?.total_released ?? 0,
-                            );
-                            const releasePct =
-                                held > 0
-                                    ? Math.min(
-                                          100,
-                                          Math.round((released / held) * 100),
-                                      )
-                                    : 0;
-                            const isDraft = campaign.status === 'draft';
-                            const primaryHref = isDraft
-                                ? `/campaigns/${campaign.id}/edit`
-                                : `/campaigns/${campaign.id}`;
-
-                            return (
-                                <Card
-                                    key={campaign.id}
-                                    className="group flex h-full flex-col overflow-hidden border-border/80 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg"
-                                >
-                                    <Link
-                                        href={primaryHref}
-                                        className="block overflow-hidden"
-                                    >
-                                        <CampaignThumbnail
-                                            thumbnailUrl={
-                                                campaign.thumbnail_url
-                                            }
-                                            title={campaign.title}
-                                            type={campaign.type}
-                                            className="h-40 transition-transform duration-300 group-hover:scale-[1.03]"
-                                            topOverlay={
-                                                <>
-                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                        <Badge
-                                                            variant="secondary"
-                                                            className="gap-1 border-0 bg-black/60 text-xs font-medium text-white backdrop-blur-md hover:bg-black/60"
-                                                        >
-                                                            <TypeIcon className="size-3" />
-                                                            {campaignTypeLabel(
-                                                                campaign.type,
-                                                            )}
-                                                        </Badge>
-                                                        {campaign.product_policy && (
-                                                            <FreeProductBadge
-                                                                method={
-                                                                    campaign
-                                                                        .product_policy
-                                                                        .fulfillment_method
-                                                                }
-                                                            />
-                                                        )}
-                                                    </div>
-                                                    <span
-                                                        className={cn(
-                                                            'rounded-full bg-background/95 px-2.5 py-0.5 text-xs font-semibold capitalize shadow-sm ring-1 backdrop-blur-sm ring-inset',
-                                                            campaignStatusStyle(
-                                                                campaign.status,
-                                                            ),
-                                                        )}
-                                                    >
-                                                        {campaign.status.replace(
-                                                            '_',
-                                                            ' ',
-                                                        )}
-                                                    </span>
-                                                </>
-                                            }
-                                        />
-                                    </Link>
-
-                                    <div className="flex flex-1 flex-col p-4">
-                                        <Link
-                                            href={primaryHref}
-                                            className="group/title flex items-start justify-between gap-2"
-                                        >
-                                            <h3 className="line-clamp-1 text-base font-semibold tracking-tight text-foreground transition-colors group-hover/title:text-primary">
-                                                {campaign.title}
-                                            </h3>
-                                            <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover/title:translate-x-0.5 group-hover/title:-translate-y-0.5 group-hover/title:text-primary" />
-                                        </Link>
-
-                                        {/* Budget & entries highlight */}
-                                        <div className="mt-3 flex items-baseline justify-between gap-2 rounded-xl bg-muted/45 px-3 py-2">
-                                            <div>
-                                                <p className="text-base font-bold text-foreground tabular-nums">
-                                                    {budget.amount}
-                                                </p>
-                                                <p className="text-[11px] text-muted-foreground">
-                                                    {budget.caption}
-                                                </p>
-                                            </div>
-                                            <div className="text-right">
-                                                <p className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
-                                                    <Users className="size-3.5 text-muted-foreground" />
-                                                    {campaign.entries_count ??
-                                                        0}
-                                                </p>
-                                                <p className="text-[11px] text-muted-foreground">
-                                                    entries
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* Escrow utilization mini-bar */}
-                                        {held > 0 && (
-                                            <div className="mt-3 space-y-1">
-                                                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                                    <span>Escrow released</span>
-                                                    <span className="font-medium text-foreground tabular-nums">
-                                                        {formatUsdCompact(
-                                                            released,
-                                                        )}{' '}
-                                                        /{' '}
-                                                        {formatUsdCompact(held)}
-                                                    </span>
-                                                </div>
-                                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                                                    <div
-                                                        className="h-full rounded-full bg-emerald-500 transition-all"
-                                                        style={{
-                                                            width: `${releasePct}%`,
-                                                        }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* Platforms + deadline */}
-                                        <div className="mt-auto space-y-3 pt-4">
-                                            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                                                <div className="flex min-w-0 flex-wrap gap-1">
-                                                    {campaign.platforms
-                                                        ?.slice(0, 3)
-                                                        .map((p) => (
-                                                            <Badge
-                                                                key={p.id}
-                                                                variant="secondary"
-                                                                className="px-2 py-0.5 text-[11px] font-normal"
-                                                            >
-                                                                {p.name}
-                                                            </Badge>
-                                                        ))}
-                                                </div>
-                                                <span
-                                                    className={cn(
-                                                        'inline-flex shrink-0 items-center gap-1 font-medium',
-                                                        deadline.urgent &&
-                                                            campaign.status ===
-                                                                'active' &&
-                                                            'text-amber-600 dark:text-amber-400',
-                                                    )}
-                                                >
-                                                    <Calendar className="size-3.5" />
-                                                    {deadline.shortLabel}
-                                                </span>
-                                            </div>
-
-                                            {/* Direct action footer */}
-                                            <div className="flex items-center gap-2 border-t pt-3">
-                                                {isDraft ? (
-                                                    <Button
-                                                        asChild
-                                                        size="sm"
-                                                        variant="default"
-                                                        className="w-full gap-1.5"
-                                                    >
-                                                        <Link
-                                                            href={`/campaigns/${campaign.id}/edit`}
-                                                        >
-                                                            <FileEdit className="size-3.5" />
-                                                            Continue draft
-                                                        </Link>
-                                                    </Button>
-                                                ) : (
-                                                    <>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="outline"
-                                                            className="flex-1 gap-1.5"
-                                                        >
-                                                            <Link
-                                                                href={`/campaigns/${campaign.id}/entries`}
-                                                            >
-                                                                <CheckCircle2 className="size-3.5" />
-                                                                Entries (
-                                                                {campaign.entries_count ??
-                                                                    0}
-                                                                )
-                                                            </Link>
-                                                        </Button>
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className="px-3"
-                                                        >
-                                                            <Link
-                                                                href={`/campaigns/${campaign.id}`}
-                                                            >
-                                                                Manage
-                                                            </Link>
-                                                        </Button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </Card>
-                            );
-                        })}
+                        {campaigns.data.map((campaign) => (
+                            <BrandCampaignCard
+                                key={campaign.id}
+                                campaign={campaign}
+                            />
+                        ))}
                     </div>
                 )}
 

@@ -33,12 +33,12 @@ export function EntryCard({ entry, href }: Props) {
 
     return (
         <Link href={href} className="block">
-            <Card className="h-full overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-lg">
+            <Card className="h-full gap-0 overflow-hidden py-0 transition-all hover:-translate-y-0.5 hover:shadow-lg">
                 <CampaignThumbnail
                     thumbnailUrl={entry.campaign?.thumbnail_url}
                     title={entry.campaign?.title ?? 'Campaign'}
                     type={entry.type}
-                    className="h-48"
+                    className="h-48 border-b border-border/50"
                     initialClassName="text-5xl font-bold text-white/20"
                     topOverlay={
                         <>
@@ -65,7 +65,7 @@ export function EntryCard({ entry, href }: Props) {
                     }
                 />
 
-                <CardHeader className="pb-2">
+                <CardHeader className="pt-4 pb-2">
                     <CardTitle className="line-clamp-1 text-lg">
                         {entry.campaign?.title ?? 'Campaign'}
                     </CardTitle>
@@ -75,7 +75,7 @@ export function EntryCard({ entry, href }: Props) {
                         </p>
                     )}
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="space-y-3 pb-5">
                     {entry.pitch_details && (
                         <div className="flex items-center gap-1.5 text-sm">
                             <span className="text-muted-foreground">Bid:</span>

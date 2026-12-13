@@ -174,14 +174,14 @@ export function CampaignCard({
 
     return (
         <Link href={href} className="group block h-full focus:outline-none">
-            <Card className="flex h-full flex-col overflow-hidden border-border/80 bg-card transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-lg group-focus-visible:ring-2 group-focus-visible:ring-primary">
+            <Card className="flex h-full flex-col gap-0 overflow-hidden border-border/80 bg-card py-0 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-lg group-focus-visible:ring-2 group-focus-visible:ring-primary">
                 {/* Visual cover */}
                 <div className="relative overflow-hidden">
                     <CampaignThumbnail
                         thumbnailUrl={campaign.thumbnail_url}
                         title={campaign.title}
                         type={campaign.type}
-                        className="aspect-[16/10] transition-transform duration-300 group-hover:scale-[1.03]"
+                        className="aspect-[16/10] border-b border-border/50 transition-transform duration-300 group-hover:scale-[1.03]"
                         topOverlay={
                             <>
                                 <div className="flex flex-wrap items-center gap-1.5">

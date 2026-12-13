@@ -474,7 +474,10 @@ final class CampaignService
                 'escrowTransaction:escrow_transactions.id,escrow_transactions.campaign_id,escrow_transactions.status,escrow_transactions.total_held,escrow_transactions.total_released,escrow_transactions.total_refunded',
                 'productPolicy',
             ])
-            ->withCount('entries')
+            ->withCount([
+                'entries',
+                'entries as pending_entries_count' => fn ($q) => $q->where('status', 'pending_review'),
+            ])
             ->latest();
 
         if ($status && $status !== 'all') {

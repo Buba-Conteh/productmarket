@@ -115,13 +115,25 @@ export function campaignBudgetSummary(campaign: Campaign): {
 } {
     switch (campaign.type) {
         case 'contest': {
-            const prize = campaign.contest_details?.prize_amount;
+            const prize = Number(campaign.contest_details?.prize_amount ?? 0);
+            const runnerUp = Number(
+                campaign.contest_details?.runner_up_prize ?? 0,
+            );
+
+            if (prize <= 0) {
+                return { amount: '—', caption: 'grand prize' };
+            }
+
+            if (runnerUp > 0) {
+                return {
+                    amount: formatUsdCompact(prize + runnerUp),
+                    caption: `${formatUsdCompact(prize)} grand + ${formatUsdCompact(runnerUp)} runner-up`,
+                };
+            }
 
             return {
-                amount: prize ? formatUsdCompact(prize) : '—',
-                caption: campaign.contest_details?.runner_up_prize
-                    ? `prize + ${formatUsdCompact(campaign.contest_details.runner_up_prize)} runner-up`
-                    : 'grand prize',
+                amount: formatUsdCompact(prize),
+                caption: 'grand prize',
             };
         }
 

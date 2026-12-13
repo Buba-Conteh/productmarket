@@ -106,6 +106,7 @@ export type Campaign = {
     created_at: string;
     updated_at: string;
     entries_count?: number;
+    pending_entries_count?: number;
     brand?: BrandProfile;
     platforms?: Platform[];
     content_types?: ContentType[];

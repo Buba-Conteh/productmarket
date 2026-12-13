@@ -1,13 +1,10 @@
 import { Megaphone, TrendingUp, Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { CampaignStatusBadge } from '@/components/campaigns/campaign-status-badge';
 import { EscrowFundedBadge } from '@/components/campaigns/escrow-funded-badge';
 import { FreeProductBadge } from '@/components/campaigns/free-product-badge';
 import { Badge } from '@/components/ui/badge';
-import {
-    campaignStatusStyle,
-    campaignTypeGradient,
-    campaignTypeLabel,
-} from '@/lib/campaign-type';
+import { campaignTypeGradient, campaignTypeLabel } from '@/lib/campaign-type';
 import { isEscrowFunded } from '@/lib/creator-pay';
 import { cn } from '@/lib/utils';
 import type { Campaign } from '@/types';
@@ -56,7 +53,7 @@ export function CampaignHero({
     return (
         <section className="overflow-hidden rounded-2xl border bg-card shadow-xs">
             {/* Cover banner */}
-            <div className="relative h-44 w-full overflow-hidden sm:h-56">
+            <div className="relative h-44 w-full overflow-hidden border-b border-border/50 sm:h-56">
                 {campaign.thumbnail_url ? (
                     <img
                         src={campaign.thumbnail_url}
@@ -76,7 +73,7 @@ export function CampaignHero({
 
                 <div
                     aria-hidden
-                    className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/60"
                 />
 
                 {/* Top overlay badges */}
@@ -84,7 +81,7 @@ export function CampaignHero({
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Badge
                             variant="secondary"
-                            className="gap-1.5 border-0 bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md hover:bg-black/55"
+                            className="gap-1.5 border-0 bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md hover:bg-black/60"
                         >
                             <TypeIcon className="size-3.5" />
                             {campaignTypeLabel(campaign.type)}
@@ -105,14 +102,10 @@ export function CampaignHero({
                     </div>
 
                     {showStatus && (
-                        <span
-                            className={cn(
-                                'rounded-full bg-background/95 px-2.5 py-1 text-xs font-semibold capitalize shadow-sm ring-1 backdrop-blur-sm ring-inset',
-                                campaignStatusStyle(campaign.status),
-                            )}
-                        >
-                            {campaign.status.replace('_', ' ')}
-                        </span>
+                        <CampaignStatusBadge
+                            status={campaign.status}
+                            className="py-1"
+                        />
                     )}
                 </div>
 
