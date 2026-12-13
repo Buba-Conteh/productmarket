@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Social;
 
+use App\Models\CreatorHighlight;
 use App\Models\CreatorVideo;
 use App\Models\Platform;
 use App\Models\SocialAccount;
@@ -127,7 +128,8 @@ final class SocialAccountService
      * Pull the account's recent videos into `creator_videos`.
      *
      * Existing rows are updated in place so a video keeps its id across syncs,
-     * and videos the creator has since deleted on the platform are removed.
+     * and videos that drop out of the recent batch are removed, except ones
+     * pinned as creator highlights.
      * Returns the number of videos now stored, or null when the platform could
      * not be reached (the previous set is then left untouched).
      */
@@ -180,8 +182,18 @@ final class SocialAccountService
                 $seen[] = $video->platformVideoId;
             }
 
+            // The platform only returns the most recent videos, so anything
+            // older falls out of the batch. Keep videos the creator pinned as
+            // highlights, or their pins would silently vanish on the next sync.
+            $pinnedVideoIds = CreatorHighlight::query()
+                ->where('source', CreatorHighlight::SOURCE_PLATFORM)
+                ->whereIn('source_id', CreatorVideo::where('social_account_id', $account->id)->select('id'))
+                ->pluck('source_id')
+                ->all();
+
             CreatorVideo::where('social_account_id', $account->id)
                 ->when($seen !== [], fn ($q) => $q->whereNotIn('platform_video_id', $seen))
+                ->when($pinnedVideoIds !== [], fn ($q) => $q->whereNotIn('id', $pinnedVideoIds))
                 ->delete();
 
             return count($seen);

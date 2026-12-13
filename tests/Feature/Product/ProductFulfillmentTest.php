@@ -13,6 +13,7 @@ use App\Models\Payout;
 use App\Models\Platform;
 use App\Models\ProductFulfillment;
 use App\Models\User;
+use App\Notifications\ApplicationReviewed;
 use App\Notifications\ProductFulfillmentUpdated;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -509,4 +510,197 @@ it('lets a hired creator deliver after the campaign closes', function () {
 
     // An unhired creator still cannot join the closed campaign.
     submitProductEntry($campaign->fresh(), productCreator('Latecomer'))->assertForbidden();
+});
+
+/*
+|--------------------------------------------------------------------------
+| Pitch + product: one-step application approval
+|--------------------------------------------------------------------------
+*/
+
+function pitchApply(Campaign $campaign, CreatorProfile $creator, array $data = []): TestResponse
+{
+    return test()->actingAs($creator->user)
+        ->from(route('campaigns.creator.show', $campaign))
+        ->post(route('campaigns.applications.store', $campaign), ['accept_terms' => '1', ...$data]);
+}
+
+it('requires the product terms on a Pitch application and records when they were accepted', function () {
+    $campaign = productCampaign(productBrand(), type: 'pitch');
+    $creator = productCreator();
+
+    pitchApply($campaign, $creator, ['accept_terms' => '0'])->assertSessionHasErrors('accept_terms');
+    expect($campaign->applications()->count())->toBe(0);
+
+    pitchApply($campaign, $creator)->assertSessionHasNoErrors();
+
+    expect($campaign->applications()->first()->product_terms_accepted_at)->not->toBeNull();
+});
+
+it('does not ask for product terms on a Pitch campaign without a product', function () {
+    $campaign = productCampaign(productBrand(), type: 'pitch');
+    $campaign->productPolicy()->delete();
+
+    pitchApply($campaign->fresh(), productCreator(), ['accept_terms' => null])->assertSessionHasNoErrors();
+
+    expect($campaign->applications()->first()->product_terms_accepted_at)->toBeNull();
+});
+
+it('shows a form error when the product does not ship to the creator', function () {
+    $campaign = productCampaign(productBrand(), ['eligible_countries' => ['US']], type: 'pitch');
+    $creator = productCreator();
+    $creator->user->update(['country' => 'GB']);
+
+    pitchApply($campaign, $creator)->assertRedirect()->assertSessionHasErrors('country');
+
+    expect($campaign->applications()->count())->toBe(0);
+});
+
+it('keeps the proposed rate inside the brand bid range', function () {
+    $campaign = productCampaign(productBrand(), type: 'pitch');
+    $campaign->pitchDetails()->create(['product_name' => 'Glow Serum', 'min_bid' => 50, 'max_bid' => 200]);
+
+    pitchApply($campaign, productCreator('Low'), ['proposed_rate' => 20])->assertSessionHasErrors('proposed_rate');
+    pitchApply($campaign, productCreator('High'), ['proposed_rate' => 500])->assertSessionHasErrors('proposed_rate');
+    pitchApply($campaign, productCreator('Fair'), ['proposed_rate' => 120])->assertSessionHasNoErrors();
+
+    expect($campaign->applications()->count())->toBe(1);
+});
+
+it('approves a Pitch application and reserves the product in one step', function () {
+    $brand = productBrand();
+    $campaign = productCampaign($brand, type: 'pitch');
+    $creator = productCreator();
+
+    $this->travelTo(now()->subDay());
+    pitchApply($campaign, $creator, ['variant_preference' => 'Shade Warm']);
+    $this->travelBack();
+
+    $application = $campaign->applications()->firstOrFail();
+
+    $this->actingAs($brand)
+        ->post(route('campaigns.applications.approve', [$campaign, $application]))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $fulfillment = ProductFulfillment::firstOrFail();
+
+    expect($application->fresh()->status)->toBe('approved')
+        ->and($fulfillment->status)->toBe(ProductFulfillment::STATUS_APPROVED)
+        ->and($fulfillment->shipment_status)->toBe(ProductFulfillment::SHIPMENT_AWAITING_ADDRESS)
+        ->and($fulfillment->variant_preference)->toBe('Shade Warm')
+        // The acceptance time is the creator's, not the brand's approval.
+        ->and($fulfillment->terms_accepted_at->equalTo($application->product_terms_accepted_at))->toBeTrue()
+        ->and($fulfillment->terms_accepted_at->lt($fulfillment->approved_at))->toBeTrue();
+
+    // One notice to the creator, not two.
+    Notification::assertSentTo($creator->user, ApplicationReviewed::class);
+    Notification::assertNotSentTo($creator->user, ProductFulfillmentUpdated::class);
+});
+
+it('tells the brand when no product units are left instead of erroring', function () {
+    $brand = productBrand();
+    $campaign = productCampaign($brand, ['max_units' => 1], type: 'pitch');
+    $first = productCreator('First');
+    $second = productCreator('Second');
+
+    pitchApply($campaign, $first);
+    pitchApply($campaign, $second);
+    [$a, $b] = $campaign->applications()->orderBy('created_at')->get()->all();
+
+    $this->actingAs($brand)->post(route('campaigns.applications.approve', [$campaign, $a]))->assertSessionHas('success');
+    $this->actingAs($brand)
+        ->post(route('campaigns.applications.approve', [$campaign, $b]))
+        ->assertRedirect()
+        ->assertSessionHas('error', 'All product units for this campaign are already allocated.');
+
+    expect($b->fresh()->status)->toBe('pending')
+        ->and(ProductFulfillment::count())->toBe(1);
+});
+
+it('reopens an earlier request that ended before shipping when the application is approved', function () {
+    $brand = productBrand();
+    $campaign = productCampaign($brand, type: 'pitch');
+    $creator = productCreator();
+
+    pitchApply($campaign, $creator);
+    $application = $campaign->applications()->firstOrFail();
+
+    $old = ProductFulfillment::create([
+        'campaign_id' => $campaign->id,
+        'creator_profile_id' => $creator->id,
+        'method' => CampaignProductPolicy::METHOD_BRAND_SHIPS,
+        'status' => ProductFulfillment::STATUS_EXPIRED,
+        'shipment_status' => ProductFulfillment::SHIPMENT_AWAITING_ADDRESS,
+        'terms' => [],
+        'cancellation_reason' => 'Old outcome',
+        'terms_accepted_at' => now()->subDays(9),
+    ]);
+
+    $this->actingAs($brand)->post(route('campaigns.applications.approve', [$campaign, $application]))->assertSessionHas('success');
+
+    $old->refresh();
+    expect(ProductFulfillment::count())->toBe(1)
+        ->and($old->status)->toBe(ProductFulfillment::STATUS_APPROVED)
+        ->and($old->cancellation_reason)->toBeNull()
+        ->and($application->fresh()->status)->toBe('approved');
+});
+
+it('refuses to reserve a second unit when the creator was already shipped one', function () {
+    $brand = productBrand();
+    $campaign = productCampaign($brand, type: 'pitch');
+    $creator = productCreator();
+
+    pitchApply($campaign, $creator);
+    $application = $campaign->applications()->firstOrFail();
+
+    ProductFulfillment::create([
+        'campaign_id' => $campaign->id,
+        'creator_profile_id' => $creator->id,
+        'method' => CampaignProductPolicy::METHOD_BRAND_SHIPS,
+        'status' => ProductFulfillment::STATUS_CANCELLED,
+        'shipment_status' => ProductFulfillment::SHIPMENT_SHIPPED,
+        'terms' => [],
+        'shipped_at' => now()->subDays(5),
+        'terms_accepted_at' => now()->subDays(9),
+    ]);
+
+    $this->actingAs($brand)
+        ->post(route('campaigns.applications.approve', [$campaign, $application]))
+        ->assertSessionHas('error');
+
+    expect($application->fresh()->status)->toBe('pending');
+});
+
+it('shows creator proof on the brand applications page', function () {
+    $this->withoutMiddleware([EnsureBrandSubscription::class]);
+    $brand = productBrand();
+    $campaign = productCampaign($brand, type: 'pitch');
+    $creator = productCreator('Proof Maker');
+
+    pitchApply($campaign, $creator, ['proposed_rate' => 90]);
+
+    $this->actingAs($brand)
+        ->get(route('campaigns.applications.index', $campaign))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('campaigns/brand/applications')
+            ->where('counts.pending', 1)
+            ->where('applications.data.0.creator.display_name', 'Proof Maker')
+            ->missing('applications.data.0.creator.email'));
+});
+
+it('still approves an application made before terms were asked for at apply time', function () {
+    $brand = productBrand();
+    $campaign = productCampaign($brand, type: 'pitch');
+    $creator = productCreator();
+
+    $application = $campaign->applications()->create([
+        'creator_profile_id' => $creator->id,
+        'status' => 'pending',
+    ]);
+
+    $this->actingAs($brand)->post(route('campaigns.applications.approve', [$campaign, $application]))->assertSessionHas('success');
+
+    expect(ProductFulfillment::firstOrFail()->status)->toBe(ProductFulfillment::STATUS_APPROVED);
 });

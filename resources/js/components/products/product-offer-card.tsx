@@ -9,10 +9,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { FulfillmentStageBadge } from '@/components/products/fulfillment-stage-badge';
+import { ProductTermsConsent } from '@/components/products/product-terms-consent';
 import { ProductTermsList } from '@/components/products/product-terms-list';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -88,6 +88,7 @@ export function ProductOfferCard({
                     setError(
                         errors.accept_terms ??
                             errors.method ??
+                            errors.country ??
                             errors.variant_preference ??
                             errors.note ??
                             null,
@@ -275,21 +276,13 @@ export function ProductOfferCard({
                             />
                         </div>
 
-                        <div className="flex items-start gap-2">
-                            <Checkbox
-                                id="accept_product_terms"
-                                checked={accepted}
-                                onCheckedChange={(v) => setAccepted(v === true)}
-                            />
-                            <Label
-                                htmlFor="accept_product_terms"
-                                className="text-xs leading-snug font-normal"
-                            >
-                                {effectiveMethod === 'creator_purchases'
-                                    ? `I will wait for brand purchase authorization before buying and submit content within ${policy.content_delivery_days} days of receiving the product.`
-                                    : `I accept these terms and will submit content within ${policy.content_delivery_days} days of receiving the product.`}
-                            </Label>
-                        </div>
+                        <ProductTermsConsent
+                            id="accept_product_terms"
+                            checked={accepted}
+                            onChange={setAccepted}
+                            contentDays={policy.content_delivery_days}
+                            isPurchase={effectiveMethod === 'creator_purchases'}
+                        />
 
                         {error && (
                             <p className="text-xs text-destructive">{error}</p>

@@ -32,6 +32,14 @@ final class ApplicationReviewed extends Notification implements ShouldQueue
         $mail = (new MailMessage)
             ->greeting("Hi {$notifiable->name},");
 
+        if ($this->approved() && $this->includesProduct()) {
+            return $mail
+                ->subject("Application approved — {$campaignTitle}")
+                ->line("Your application to **{$campaignTitle}** was approved and a free product is reserved for you.")
+                ->action('Add Delivery Address', url($this->url()))
+                ->line('Add your delivery address so the brand can ship it. You can submit your entry once it arrives.');
+        }
+
         if ($this->approved()) {
             return $mail
                 ->subject("Application approved — {$campaignTitle}")
@@ -58,9 +66,11 @@ final class ApplicationReviewed extends Notification implements ShouldQueue
             'campaign_id' => $this->application->campaign_id,
             'campaign_title' => $campaignTitle,
             'status' => $this->application->status,
-            'message' => $this->approved()
-                ? "Your application to {$campaignTitle} was approved — you can now submit an entry"
-                : "Your application to {$campaignTitle} was not accepted",
+            'message' => match (true) {
+                $this->approved() && $this->includesProduct() => "Your application to {$campaignTitle} was approved — add your delivery address to get the product",
+                $this->approved() => "Your application to {$campaignTitle} was approved — you can now submit an entry",
+                default => "Your application to {$campaignTitle} was not accepted",
+            },
             'url' => $this->url(),
         ];
     }
@@ -68,6 +78,12 @@ final class ApplicationReviewed extends Notification implements ShouldQueue
     private function approved(): bool
     {
         return $this->application->status === 'approved';
+    }
+
+    /** True when approval also reserved a free product for the creator. */
+    private function includesProduct(): bool
+    {
+        return $this->application->campaign->productPolicy()->exists();
     }
 
     private function url(): string

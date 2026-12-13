@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Campaign;
 
+use App\Exceptions\ProductAllocationException;
 use App\Http\Controllers\Controller;
 use App\Models\Campaign;
 use App\Models\CampaignApplication;
@@ -13,6 +14,7 @@ use App\Services\Creators\CreatorProofPresenter;
 use App\Services\ProductFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,27 +39,24 @@ final class CampaignApplicationController extends Controller
         $policy = $campaign->productPolicy;
         $creatorCountry = $request->user()->country;
 
-        if ($policy !== null && $creatorCountry !== null && $creatorCountry !== '') {
-            abort_unless(
-                $policy->shipsTo($creatorCountry),
-                422,
-                'This campaign ships a product that is not available in your country.',
-            );
+        if ($policy !== null && $creatorCountry !== null && $creatorCountry !== '' && ! $policy->shipsTo($creatorCountry)) {
+            throw ValidationException::withMessages([
+                'country' => 'This campaign ships a product that is not available in your country.',
+            ]);
         }
 
-        $rules = [
-            'pitch' => ['nullable', 'string', 'max:2000'],
-            'proposed_rate' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
-            'variant_preference' => ['nullable', 'string', 'max:255'],
-        ];
-
-        $validated = $request->validate($rules);
+        $validated = $request->validate(
+            $this->applicationRules($campaign, $policy !== null),
+            ['accept_terms.accepted' => 'Please accept the product terms to apply.'],
+        );
 
         $application = $campaign->applications()->create([
             'creator_profile_id' => $creatorProfile->id,
             'pitch' => $validated['pitch'] ?? null,
             'proposed_rate' => $validated['proposed_rate'] ?? null,
             'variant_preference' => $validated['variant_preference'] ?? null,
+            // Only product campaigns ask for terms; record when they were accepted.
+            'product_terms_accepted_at' => $policy !== null ? now() : null,
             'status' => 'pending',
         ]);
 
@@ -147,13 +146,17 @@ final class CampaignApplicationController extends Controller
         $this->authorizeBrandAction($request, $campaign, $application);
 
         if ($campaign->productPolicy !== null && $application->creator !== null) {
-            $fulfillment = $fulfillments->createApprovedForPitch(
-                $application->creator,
-                $campaign,
-                $request->user(),
-                $application->pitch,
-                $application->variant_preference,
-            );
+            try {
+                // The application notice below tells the creator, so skip the
+                // separate "product approved" notice to avoid a duplicate.
+                $fulfillment = $fulfillments->createApprovedForPitch(
+                    $application->setRelation('campaign', $campaign),
+                    $request->user(),
+                    notifyCreator: false,
+                );
+            } catch (ProductAllocationException $e) {
+                return back()->with('error', $e->getMessage());
+            }
 
             $application->update(['status' => 'approved']);
             $this->notifyCreator($application);
@@ -183,6 +186,33 @@ final class CampaignApplicationController extends Controller
         $this->notifyCreator($application);
 
         return back()->with('success', 'Application rejected.');
+    }
+
+    /**
+     * Validation rules for a Pitch application. The proposed rate must sit
+     * inside the brand's bid range, and product campaigns need the terms ticked.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function applicationRules(Campaign $campaign, bool $hasProduct): array
+    {
+        $rateRules = ['nullable', 'numeric', 'min:1', 'max:1000000'];
+        $details = $campaign->pitchDetails;
+
+        if ($details?->min_bid !== null) {
+            $rateRules[] = 'gte:'.$details->min_bid;
+        }
+
+        if ($details?->max_bid !== null) {
+            $rateRules[] = 'lte:'.$details->max_bid;
+        }
+
+        return [
+            'pitch' => ['nullable', 'string', 'max:2000'],
+            'proposed_rate' => $rateRules,
+            'variant_preference' => ['nullable', 'string', 'max:255'],
+            'accept_terms' => $hasProduct ? ['accepted'] : ['nullable'],
+        ];
     }
 
     /**

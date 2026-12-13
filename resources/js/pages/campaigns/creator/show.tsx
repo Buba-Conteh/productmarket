@@ -25,6 +25,7 @@ import { CampaignInspirationGrid } from '@/components/campaigns/campaign-inspira
 import { CampaignResourcesList } from '@/components/campaigns/campaign-resources-list';
 import { CreatorTakeHomeCard } from '@/components/campaigns/creator-take-home-card';
 import { ProductOfferCard } from '@/components/products/product-offer-card';
+import { ProductTermsConsent } from '@/components/products/product-terms-consent';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -144,6 +145,8 @@ export default function CreatorCampaignShow({
     const [pitchText, setPitchText] = useState('');
     const [proposedRate, setProposedRate] = useState('');
     const [variantPreference, setVariantPreference] = useState('');
+    const [acceptTerms, setAcceptTerms] = useState(false);
+    const [applyError, setApplyError] = useState<string | null>(null);
     const [applying, setApplying] = useState(false);
     const [showPitchForm, setShowPitchForm] = useState(false);
     const [copiedHashtags, setCopiedHashtags] = useState(false);
@@ -157,14 +160,25 @@ export default function CreatorCampaignShow({
 
     function submitApplication() {
         setApplying(true);
+        setApplyError(null);
         router.post(
             `/discover/${campaign.id}/apply`,
             {
                 pitch: pitchText.trim() || null,
                 proposed_rate: proposedRate ? Number(proposedRate) : null,
                 variant_preference: variantPreference.trim() || null,
+                accept_terms: acceptTerms ? '1' : '0',
             },
             {
+                onError: (errors) =>
+                    setApplyError(
+                        errors.accept_terms ??
+                            errors.country ??
+                            errors.proposed_rate ??
+                            errors.variant_preference ??
+                            errors.pitch ??
+                            null,
+                    ),
                 onFinish: () => setApplying(false),
             },
         );
@@ -920,13 +934,42 @@ export default function CreatorCampaignShow({
                                                         </p>
                                                     )}
 
+                                                    {campaign.product_policy && (
+                                                        <ProductTermsConsent
+                                                            id="apply_accept_terms"
+                                                            checked={
+                                                                acceptTerms
+                                                            }
+                                                            onChange={
+                                                                setAcceptTerms
+                                                            }
+                                                            contentDays={
+                                                                campaign
+                                                                    .product_policy
+                                                                    .content_delivery_days
+                                                            }
+                                                        />
+                                                    )}
+
+                                                    {applyError && (
+                                                        <p className="text-xs text-destructive">
+                                                            {applyError}
+                                                        </p>
+                                                    )}
+
                                                     <div className="flex gap-2">
                                                         <Button
                                                             className="flex-1"
                                                             onClick={
                                                                 submitApplication
                                                             }
-                                                            disabled={applying}
+                                                            disabled={
+                                                                applying ||
+                                                                (Boolean(
+                                                                    campaign.product_policy,
+                                                                ) &&
+                                                                    !acceptTerms)
+                                                            }
                                                         >
                                                             {applying
                                                                 ? 'Submitting...'

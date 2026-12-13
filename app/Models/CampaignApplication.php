@@ -18,6 +18,7 @@ final class CampaignApplication extends Model
         'pitch',
         'proposed_rate',
         'variant_preference',
+        'product_terms_accepted_at',
         'status',
     ];
 
@@ -25,6 +26,7 @@ final class CampaignApplication extends Model
     {
         return [
             'proposed_rate' => 'decimal:2',
+            'product_terms_accepted_at' => 'datetime',
         ];
     }
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\ProductAllocationException;
 use App\Models\Campaign;
+use App\Models\CampaignApplication;
 use App\Models\CampaignProductPolicy;
 use App\Models\CreatorProfile;
 use App\Models\Entry;
@@ -18,6 +20,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Physical product fulfillment for both brand-shipped samples (slice 1) and
@@ -115,12 +118,10 @@ final readonly class ProductFulfillmentService
         }
 
         $creatorCountry = $creator->user?->country;
-        if ($creatorCountry !== null && $creatorCountry !== '') {
-            abort_unless(
-                $policy->shipsTo($creatorCountry),
-                422,
-                'This product offer is not available in your country.',
-            );
+        if ($creatorCountry !== null && $creatorCountry !== '' && ! $policy->shipsTo($creatorCountry)) {
+            throw ValidationException::withMessages([
+                'country' => 'This product offer is not available in your country.',
+            ]);
         }
 
         $exists = ProductFulfillment::where('campaign_id', $campaign->id)
@@ -161,33 +162,54 @@ final readonly class ProductFulfillmentService
      * application on a product-enabled campaign, allocate a unit (and reserve
      * reimbursement funds when creator-purchased) so the creator can proceed
      * immediately without waiting through a second approval.
+     *
+     * The terms acceptance time comes from the application (when the creator
+     * ticked the terms), never from the brand's approval. An earlier request
+     * that ended before anything shipped or was purchased is reopened instead
+     * of blocking the creator. Pass $notifyCreator = false when the caller
+     * already tells the creator (the application approval notice covers it).
+     *
+     * @throws ProductAllocationException
      */
     public function createApprovedForPitch(
-        CreatorProfile $creator,
-        Campaign $campaign,
+        CampaignApplication $application,
         User $brandUser,
-        ?string $note = null,
-        ?string $variantPreference = null,
+        bool $notifyCreator = true,
         ?string $chosenMethod = null,
     ): ProductFulfillment {
-        $existing = ProductFulfillment::where('campaign_id', $campaign->id)
-            ->where('creator_profile_id', $creator->id)
-            ->first();
+        $campaign = $application->campaign;
+        $creator = $application->creator;
 
-        if ($existing !== null) {
-            return $existing;
-        }
+        $alreadyApproved = false;
 
-        $fulfillment = DB::transaction(function () use ($creator, $campaign, $brandUser, $note, $variantPreference, $chosenMethod): ProductFulfillment {
+        $fulfillment = DB::transaction(function () use ($application, $campaign, $creator, $brandUser, $chosenMethod, &$alreadyApproved): ProductFulfillment {
             $policy = CampaignProductPolicy::where('campaign_id', $campaign->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $existing = ProductFulfillment::where('campaign_id', $campaign->id)
+                ->where('creator_profile_id', $creator->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing?->status === ProductFulfillment::STATUS_APPROVED) {
+                $alreadyApproved = true;
+
+                return $existing;
+            }
+
+            if ($existing?->shipped_at !== null || ($existing !== null && $existing->claim()->exists())) {
+                throw ProductAllocationException::alreadyShipped();
+            }
 
             if ($policy->max_units !== null) {
                 $allocated = ProductFulfillment::where('campaign_id', $campaign->id)
                     ->where('status', ProductFulfillment::STATUS_APPROVED)
                     ->count();
-                abort_if($allocated >= $policy->max_units, 422, 'All product units for this campaign are already allocated.');
+
+                if ($allocated >= $policy->max_units) {
+                    throw ProductAllocationException::unitsExhausted();
+                }
             }
 
             $method = $this->resolveChosenMethod($policy, $chosenMethod);
@@ -206,21 +228,43 @@ final readonly class ProductFulfillmentService
                 ? ProductFulfillment::SHIPMENT_AWAITING_PURCHASE
                 : ProductFulfillment::SHIPMENT_AWAITING_ADDRESS;
 
-            $fulfillment = ProductFulfillment::create([
-                'campaign_id' => $campaign->id,
-                'creator_profile_id' => $creator->id,
+            $attributes = [
                 'product_funding_id' => $fundingId,
                 'reserved_amount' => $reservedAmount,
                 'method' => $method,
                 'status' => ProductFulfillment::STATUS_APPROVED,
                 'shipment_status' => $initialStage,
                 'terms' => $terms,
-                'request_note' => $note,
-                'variant_preference' => $variantPreference,
-                'terms_accepted_at' => now(),
+                'request_note' => $application->pitch,
+                'variant_preference' => $application->variant_preference,
+                // Applications made before terms were asked for at apply time
+                // have no acceptance recorded; keep the old behaviour for them.
+                'terms_accepted_at' => $application->product_terms_accepted_at ?? now(),
                 'approved_at' => now(),
                 'approved_by_user_id' => $brandUser->id,
-            ]);
+            ];
+
+            if ($existing !== null) {
+                // Reopen a request that ended (rejected, expired, withdrawn or
+                // cancelled) before anything shipped: clear its old outcome.
+                $existing->update($attributes + [
+                    'rejected_at' => null,
+                    'rejection_reason' => null,
+                    'ship_due_at' => null,
+                    'delivery_due_at' => null,
+                    'late_at' => null,
+                    'late_reason' => null,
+                    'cancelled_at' => null,
+                    'cancelled_by_user_id' => null,
+                    'cancellation_reason' => null,
+                ]);
+                $fulfillment = $existing;
+            } else {
+                $fulfillment = ProductFulfillment::create($attributes + [
+                    'campaign_id' => $campaign->id,
+                    'creator_profile_id' => $creator->id,
+                ]);
+            }
 
             $this->log($fulfillment, $brandUser, 'approved', array_filter([
                 'method' => $method,
@@ -230,7 +274,9 @@ final readonly class ProductFulfillmentService
             return $fulfillment;
         });
 
-        $this->notifyCreator($fulfillment, 'approved');
+        if ($notifyCreator && ! $alreadyApproved) {
+            $this->notifyCreator($fulfillment, 'approved');
+        }
 
         return $fulfillment;
     }

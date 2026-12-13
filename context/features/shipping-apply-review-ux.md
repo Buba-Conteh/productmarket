@@ -25,3 +25,17 @@ Aligns Trendnko's creator application and product shipping review experience wit
 - `resources/js/pages/campaigns/creator/show.tsx` — Unified Pitch + Shipping apply form with proposed rate + live net take-home preview, variant preference, and country eligibility check.
 - `resources/js/pages/campaigns/brand/applications.tsx` — Studio-grade applicant review queue with KPI strip, status tabs, `CreatorProofPanel`, proposed rate & variant chips, 1-step shipping approval banner, and styled `CampaignConfirmDialog`.
 - `resources/js/pages/products/brand/index.tsx`, `brand/show.tsx`, and `creator/show.tsx` — Stage-filtered fulfillment queue with unit allocation bar, inline `CreatorProofPanel` with reels on pending requests, variant preference badges, tracking bar, and refined 12-column detail layouts.
+
+## Follow-up fixes (`fix/shipping-apply-review-followups`)
+
+Same flow (one-step Pitch + product approval), with these corrections:
+
+- **Terms acceptance is real.** The apply form on product campaigns now requires the product-terms checkbox (`accept_terms`). The time is stored on `campaign_applications.product_terms_accepted_at` (additive migration `2026_12_12_130000_...`) and copied to the fulfillment on approval. Before, `terms_accepted_at` was set to the brand's approval time. Applications made before this change fall back to the old behaviour.
+- **Proposed rate respects the bid range.** Validated against the campaign's `min_bid` / `max_bid` when set.
+- **Readable refusals.** "Product doesn't ship to your country" is a form error (`country`), not a 422 error page, on both apply and product request. "All units allocated" on approval is a flash error and leaves the application pending (`App\Exceptions\ProductAllocationException`).
+- **Ended requests no longer strand creators.** If the creator had an earlier request that ended before anything shipped (rejected, expired, withdrawn, cancelled), approval reopens it. If a product was already shipped, approval is refused with a message.
+- **One notification.** Approval sends only the application notice, which on product campaigns now says to add a delivery address.
+- **Presenter fix.** `CreatorProofPresenter` uses an Eloquent collection (`loadMissing()` crashed the brand shipments list).
+- **Apply form errors** are now shown to the creator (they were silently dropped).
+- New shared component `components/products/product-terms-consent.tsx`.
+- 10 new tests in `tests/Feature/Product/ProductFulfillmentTest.php`.

@@ -30,3 +30,8 @@ If a creator doesn't pin any highlights (or resets to automatic), Trendnko seaml
 - `resources/js/layouts/settings/layout.tsx` — Added **Highlights** tab for creators (`/settings/highlights`).
 - `resources/js/pages/profiles/creator/show.tsx` — Added **Featured Highlights** grid with inline player and an **Edit highlights** button for the profile owner.
 - `resources/js/pages/campaigns/creator/show.tsx` — Linked *"default highlights"* inside the Pitch apply card directly to `/settings/highlights`.
+
+## Follow-up fixes (`fix/shipping-apply-review-followups`)
+
+- **Pinned highlights no longer vanish.** Video sync only fetches the most recent videos (12) and used to delete everything else, so a pinned older video was removed on the next sync and the reel silently fell back to automatic. `SocialAccountService::syncVideos()` now keeps any video pinned as a highlight. Trade-off: a pinned video the creator deleted on TikTok stays listed until they unpin it.
+- **Tests:** `tests/Feature/Social/CreatorHighlightsTest.php` (8 tests) covers the picker page, saved order leading the reel, rejecting another creator's videos, TikTok-only pins, the 6-item cap, reset to automatic, pins surviving a sync, and brands being blocked.
