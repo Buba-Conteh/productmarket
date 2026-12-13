@@ -284,6 +284,17 @@ export default function CampaignApplications({
                                                     {app.variant_preference}
                                                 </Badge>
                                             )}
+                                            {app.product_method && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="gap-1 rounded-full text-xs"
+                                                >
+                                                    {app.product_method ===
+                                                    'creator_purchases'
+                                                        ? 'Will buy & get reimbursed'
+                                                        : 'Brand ships product'}
+                                                </Badge>
+                                            )}
                                         </div>
                                         <span className="text-xs text-muted-foreground">
                                             Applied{' '}

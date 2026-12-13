@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\ProductAllocationException;
 use App\Models\Campaign;
 use App\Models\ProductFunding;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Cashier\Exceptions\IncompletePayment;
 use Stripe\Exception\ApiErrorException;
+use Stripe\StripeClient;
 
 /**
  * Manages the separate brand funding pool used exclusively for creator product
@@ -19,6 +21,12 @@ use Stripe\Exception\ApiErrorException;
  */
 final readonly class ProductFundingService
 {
+    /** Campaign states in which a brand may add money to the reimbursement fund. */
+    private const array FUNDABLE_CAMPAIGN_STATUSES = ['draft', 'pending_escrow', 'active'];
+
+    /** Campaign states in which unreserved product funds go back to the brand. */
+    private const array REFUNDABLE_CAMPAIGN_STATUSES = ['cancelled'];
+
     public function __construct(
         private BillingService $billing,
     ) {}
@@ -88,6 +96,11 @@ final readonly class ProductFundingService
             422,
             'This campaign does not have creator purchase reimbursement enabled.',
         );
+        abort_unless(
+            in_array($campaign->status, self::FUNDABLE_CAMPAIGN_STATUSES, true),
+            422,
+            'Product reimbursements can only be funded while the campaign is a draft or live.',
+        );
 
         $normalized = number_format((float) $amount, 2, '.', '');
         abort_unless(bccomp($normalized, '0.00', 2) > 0, 422, 'Funding amount must be greater than zero.');
@@ -113,6 +126,8 @@ final readonly class ProductFundingService
     /**
      * Atomically reserve $capAmount from a confirmed ProductFunding row for
      * this campaign. Must be called inside an open database transaction.
+     *
+     * @throws ProductAllocationException when no funding row can cover the cap
      */
     public function reserveForFulfillment(Campaign $campaign, string $capAmount): ProductFunding
     {
@@ -137,10 +152,7 @@ final readonly class ProductFundingService
             }
         }
 
-        abort(
-            422,
-            'Not enough product reimbursement funds available. Add at least $'.$cap.' to the campaign reimbursement fund before approving this creator.',
-        );
+        throw ProductAllocationException::insufficientFunds($cap);
     }
 
     /**
@@ -164,6 +176,66 @@ final readonly class ProductFundingService
         $locked->total_reserved = bccomp($nextReserved, '0.00', 2) < 0 ? '0.00' : $nextReserved;
         $locked->status = $this->deriveStatus($locked);
         $locked->save();
+
+        // Money freed after the campaign was cancelled has nowhere left to go,
+        // so return it to the brand once this transaction commits.
+        $campaign = $locked->campaign;
+        if ($campaign !== null && in_array($campaign->status, self::REFUNDABLE_CAMPAIGN_STATUSES, true)) {
+            DB::afterCommit(fn () => $this->refundAvailable($campaign));
+        }
+    }
+
+    /**
+     * Refund every unreserved dollar in the campaign's product fund back to the
+     * brand. Reserved money stays put: it backs purchases creators were already
+     * authorized to make, and is refunded later if those are released.
+     *
+     * Each funding row is locked while it is refunded, and the Stripe call uses
+     * an idempotency key tied to the row's refund state, so a repeated call can
+     * never refund the same dollars twice. A failed Stripe refund leaves that
+     * row untouched (and logged) so it can be retried.
+     *
+     * @return string Total amount refunded by this call (USD, 2dp).
+     */
+    public function refundAvailable(Campaign $campaign): string
+    {
+        $refundedNow = '0.00';
+
+        $fundingIds = ProductFunding::where('campaign_id', $campaign->id)
+            ->where('status', '!=', ProductFunding::STATUS_REFUNDED)
+            ->pluck('id');
+
+        foreach ($fundingIds as $fundingId) {
+            $amount = DB::transaction(function () use ($fundingId, $campaign): string {
+                $funding = ProductFunding::whereKey($fundingId)->lockForUpdate()->first();
+                if ($funding === null || $funding->status === ProductFunding::STATUS_REFUNDED) {
+                    return '0.00';
+                }
+
+                $available = $funding->availableAmount();
+                if (bccomp($available, '0.00', 2) <= 0) {
+                    return '0.00';
+                }
+
+                if (! $funding->is_stub && ! $this->issueStripeRefund($funding, $available, $campaign)) {
+                    return '0.00';
+                }
+
+                $funding->total_refunded = bcadd((string) $funding->total_refunded, $available, 2);
+                $funding->refunded_at = now();
+                // Fully refunded once nothing is still reserved for creators.
+                $funding->status = bccomp((string) $funding->total_reserved, '0.00', 2) === 0
+                    ? ProductFunding::STATUS_REFUNDED
+                    : $this->deriveStatus($funding);
+                $funding->save();
+
+                return $available;
+            });
+
+            $refundedNow = bcadd($refundedNow, $amount, 2);
+        }
+
+        return $refundedNow;
     }
 
     /**
@@ -203,6 +275,45 @@ final readonly class ProductFundingService
         }
 
         return ProductFunding::STATUS_FUNDED;
+    }
+
+    /**
+     * Refund part of a funding row's PaymentIntent. Returns false (and logs)
+     * when Stripe refuses, so the caller leaves the ledger unchanged.
+     */
+    private function issueStripeRefund(ProductFunding $funding, string $amount, Campaign $campaign): bool
+    {
+        if ($funding->stripe_payment_intent_id === null) {
+            Log::error('Product funding has no PaymentIntent to refund', ['product_funding_id' => $funding->id]);
+
+            return false;
+        }
+
+        try {
+            (new StripeClient((string) config('cashier.secret')))->refunds->create(
+                [
+                    'payment_intent' => $funding->stripe_payment_intent_id,
+                    'amount' => (int) round((float) $amount * 100),
+                    'metadata' => [
+                        'campaign_id' => $campaign->id,
+                        'product_funding_id' => $funding->id,
+                        'type' => 'product_reimbursement_refund',
+                    ],
+                ],
+                ['idempotency_key' => 'product_funding_refund_'.$funding->id.'_'.$funding->total_refunded],
+            );
+
+            return true;
+        } catch (ApiErrorException $e) {
+            Log::error('Product funding refund failed', [
+                'product_funding_id' => $funding->id,
+                'campaign_id' => $campaign->id,
+                'amount' => $amount,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 
     /**

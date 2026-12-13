@@ -207,24 +207,30 @@ final readonly class PayoutService
             return;
         }
 
+        $isReimbursement = $payout->payout_type === Payout::TYPE_PRODUCT_REIMBURSEMENT;
         $minPayout = (float) (PlatformSetting::current()->min_creator_payout ?? 0);
 
-        if ($minPayout > 0 && (float) $creator->pending_earnings < $minPayout) {
+        // Reimbursements repay money the creator already spent for the brand,
+        // so they are never held back by the minimum payout threshold.
+        if (! $isReimbursement && $minPayout > 0 && (float) $creator->pending_earnings < $minPayout) {
             // Balance below minimum — hold payout until threshold is reached.
             return;
         }
 
-        // Claim the payout atomically so two queued jobs can never transfer it twice.
+        // Claim the payout atomically so two queued jobs can never transfer it
+        // twice. Each claim counts as a new transfer attempt (never reset).
         $claimed = Payout::whereKey($payout->id)
             ->where('status', 'pending')
-            ->update(['status' => 'processing']);
+            ->update([
+                'status' => 'processing',
+                'transfer_attempts' => DB::raw('transfer_attempts + 1'),
+            ]);
 
         if ($claimed === 0) {
             return;
         }
 
-        $payout->status = 'processing';
-        $payout->syncOriginalAttribute('status');
+        $payout->refresh();
 
         try {
             // Referral bonuses have no campaign or entry, so those keys are dropped.
@@ -242,7 +248,10 @@ final readonly class PayoutService
                         'payout_type' => $payout->payout_type,
                     ]),
                 ]),
-                ['idempotency_key' => 'payout_transfer_'.$payout->id],
+                // Scoped to the attempt: a network-level resend of this attempt is
+                // deduplicated, but a later retry is a genuinely new transfer
+                // instead of Stripe replaying the earlier failure.
+                ['idempotency_key' => 'payout_transfer_'.$payout->id.'_'.$payout->transfer_attempts],
             );
         } catch (ApiErrorException $e) {
             Log::error('Stripe transfer failed', [
@@ -255,7 +264,7 @@ final readonly class PayoutService
             return;
         }
 
-        DB::transaction(function () use ($payout, $transfer, $creator): void {
+        DB::transaction(function () use ($payout, $transfer, $creator, $isReimbursement): void {
             $payout->update([
                 'status' => 'paid',
                 'stripe_transfer_id' => $transfer->id,
@@ -263,13 +272,18 @@ final readonly class PayoutService
                 'paid_at' => now(),
             ]);
 
-            // Move net amount from pending → earned on the creator profile.
+            // Move net amount out of pending. Only content compensation counts
+            // as earnings — a reimbursement repays a purchase, so it must not
+            // inflate total_earned (public profile, media kit, search, analytics).
             $net = (float) $payout->net_amount;
             $creator->decrement('pending_earnings', $net);
-            $creator->increment('total_earned', $net);
+
+            if (! $isReimbursement) {
+                $creator->increment('total_earned', $net);
+            }
 
             // Product reimbursements are funded by product_fundings, NEVER ordinary campaign escrow.
-            if ($payout->payout_type === Payout::TYPE_PRODUCT_REIMBURSEMENT) {
+            if ($isReimbursement) {
                 $claim = $payout->productClaim()->with('fulfillment')->first();
                 $fulfillment = $claim?->fulfillment;
                 $reservedToClear = $fulfillment ? (string) $fulfillment->reserved_amount : (string) $payout->gross_amount;

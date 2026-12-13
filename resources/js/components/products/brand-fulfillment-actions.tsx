@@ -96,7 +96,38 @@ export function BrandFulfillmentActions({ fulfillment: f, campaignId }: Props) {
     }
 
     if (f.status !== 'approved') {
-        return <EndedJobNotice fulfillment={f} audience="brand" />;
+        // Cancelled after purchase: the creator spent money, so the brand must
+        // still settle the receipt (approve to repay, or reject to free the reserve).
+        const unsettledClaim =
+            isPurchase &&
+            f.status === 'cancelled' &&
+            f.claim &&
+            f.claim.status !== 'approved'
+                ? f.claim
+                : null;
+
+        return (
+            <div className="space-y-4">
+                <EndedJobNotice fulfillment={f} audience="brand" />
+                {isPurchase && f.claim && (
+                    <PurchaseClaimCard
+                        claim={f.claim}
+                        maxCap={maxCap}
+                        coversDelivery={coversDelivery}
+                    />
+                )}
+                {unsettledClaim && (
+                    <PurchaseClaimReviewForm
+                        campaignId={campaignId}
+                        fulfillmentId={f.id}
+                        claim={unsettledClaim}
+                        maxCap={maxCap}
+                        reservedAmount={f.reserved_amount}
+                        jobActive={false}
+                    />
+                )}
+            </div>
+        );
     }
 
     const entrySubmitted =

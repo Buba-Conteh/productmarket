@@ -46,20 +46,22 @@ final class ReconcileCreatorBalancesCommand extends Command
                     $storedEarned = number_format((float) $creator->total_earned, 2, '.', '');
                     $storedPending = number_format((float) $creator->pending_earnings, 2, '.', '');
 
-                    if ($storedEarned === $summary->totalEarned && $storedPending === $summary->pending) {
+                    // total_earned holds content compensation only — product
+                    // reimbursements are repayments, not earnings.
+                    if ($storedEarned === $summary->contentEarned && $storedPending === $summary->pending) {
                         continue;
                     }
 
                     $rows[] = [
                         $creator->display_name,
                         $creator->stripe_connect_id ? $creator->stripe_connect_status : 'not connected',
-                        "{$storedEarned} → {$summary->totalEarned}",
+                        "{$storedEarned} → {$summary->contentEarned}",
                         "{$storedPending} → {$summary->pending}",
                     ];
 
                     if ($fix) {
                         $creator->update([
-                            'total_earned' => $summary->totalEarned,
+                            'total_earned' => $summary->contentEarned,
                             'pending_earnings' => $summary->pending,
                         ]);
                     }

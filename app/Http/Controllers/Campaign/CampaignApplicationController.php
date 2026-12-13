@@ -8,12 +8,14 @@ use App\Exceptions\ProductAllocationException;
 use App\Http\Controllers\Controller;
 use App\Models\Campaign;
 use App\Models\CampaignApplication;
+use App\Models\CampaignProductPolicy;
 use App\Notifications\ApplicationReviewed;
 use App\Notifications\ApplicationSubmitted;
 use App\Services\Creators\CreatorProofPresenter;
 use App\Services\ProductFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,6 +57,10 @@ final class CampaignApplicationController extends Controller
             'pitch' => $validated['pitch'] ?? null,
             'proposed_rate' => $validated['proposed_rate'] ?? null,
             'variant_preference' => $validated['variant_preference'] ?? null,
+            // Only offers allowing either method ask; others use the offer's own method.
+            'product_method' => $policy?->fulfillment_method === CampaignProductPolicy::METHOD_EITHER
+                ? ($validated['product_method'] ?? CampaignProductPolicy::METHOD_BRAND_SHIPS)
+                : null,
             // Only product campaigns ask for terms; record when they were accepted.
             'product_terms_accepted_at' => $policy !== null ? now() : null,
             'status' => 'pending',
@@ -108,6 +114,7 @@ final class CampaignApplicationController extends Controller
                 'pitch' => $app->pitch,
                 'proposed_rate' => $app->proposed_rate,
                 'variant_preference' => $app->variant_preference,
+                'product_method' => $app->product_method,
                 'status' => $app->status,
                 'created_at' => $app->created_at?->toIso8601String(),
                 'creator' => $proofs[$app->creator_profile_id] ?? null,
@@ -211,6 +218,10 @@ final class CampaignApplicationController extends Controller
             'pitch' => ['nullable', 'string', 'max:2000'],
             'proposed_rate' => $rateRules,
             'variant_preference' => ['nullable', 'string', 'max:255'],
+            'product_method' => ['nullable', 'string', Rule::in([
+                CampaignProductPolicy::METHOD_BRAND_SHIPS,
+                CampaignProductPolicy::METHOD_CREATOR_PURCHASES,
+            ])],
             'accept_terms' => $hasProduct ? ['accepted'] : ['nullable'],
         ];
     }

@@ -145,6 +145,20 @@ export function fulfillmentStage(
     }
 }
 
+/**
+ * A creator's purchase receipt the brand still has to review: on an active
+ * job, or on one cancelled after the creator bought the product (the brand
+ * must settle it either way).
+ */
+export function receiptNeedsReview(f: ProductFulfillment): boolean {
+    return (
+        f.method === 'creator_purchases' &&
+        (f.status === 'approved' || f.status === 'cancelled') &&
+        Boolean(f.claim) &&
+        f.claim?.status !== 'approved'
+    );
+}
+
 export function formatShortDate(value: string | null): string {
     if (!value) {
         return '—';

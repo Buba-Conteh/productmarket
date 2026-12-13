@@ -21,6 +21,7 @@ final class CampaignService
 {
     public function __construct(
         private readonly ProductFulfillmentService $productFulfillment,
+        private readonly ProductFundingService $productFunding,
     ) {}
 
     /**
@@ -265,6 +266,11 @@ final class CampaignService
 
             return $campaign->fresh();
         });
+
+        // Return unreserved product reimbursement funds to the brand. Money
+        // still reserved for authorized purchases is refunded later, as each
+        // reservation is released (see ProductFundingService).
+        $this->productFunding->refundAvailable($cancelled);
 
         // Notify all creators who have non-draft entries
         $cancelled->entries()

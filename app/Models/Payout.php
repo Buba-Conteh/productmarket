@@ -42,6 +42,7 @@ final class Payout extends Model
         'status',
         'failure_reason',
         'retry_count',
+        'transfer_attempts',
         'paid_at',
     ];
 
@@ -52,6 +53,7 @@ final class Payout extends Model
             'platform_fee' => 'decimal:2',
             'net_amount' => 'decimal:2',
             'retry_count' => 'integer',
+            'transfer_attempts' => 'integer',
             'paid_at' => 'datetime',
         ];
     }

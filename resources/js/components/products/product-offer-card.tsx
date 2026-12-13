@@ -5,9 +5,9 @@ import {
     Package,
     Receipt,
     Sparkles,
-    Truck,
 } from 'lucide-react';
 import { useState } from 'react';
+import { FulfillmentMethodPicker } from '@/components/products/fulfillment-method-picker';
 import { FulfillmentStageBadge } from '@/components/products/fulfillment-stage-badge';
 import { ProductTermsConsent } from '@/components/products/product-terms-consent';
 import { ProductTermsList } from '@/components/products/product-terms-list';
@@ -16,7 +16,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
 import type {
     CampaignProductPolicy,
     ChosenFulfillmentMethod,
@@ -191,43 +190,10 @@ export function ProductOfferCard({
                 ) : canRequest ? (
                     <div className="space-y-3.5 border-t pt-3.5">
                         {isEither && (
-                            <div className="space-y-1.5">
-                                <Label className="text-xs">
-                                    Choose how to get the product
-                                </Label>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setChosenMethod('brand_ships')
-                                        }
-                                        className={cn(
-                                            'flex flex-col items-start gap-1 rounded-lg border p-2.5 text-left text-xs transition-all',
-                                            chosenMethod === 'brand_ships'
-                                                ? 'border-primary bg-primary/5 font-medium ring-1 ring-primary/30'
-                                                : 'border-border text-muted-foreground hover:border-primary/40',
-                                        )}
-                                    >
-                                        <Truck className="size-3.5 text-primary" />
-                                        Brand ships it
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setChosenMethod('creator_purchases')
-                                        }
-                                        className={cn(
-                                            'flex flex-col items-start gap-1 rounded-lg border p-2.5 text-left text-xs transition-all',
-                                            chosenMethod === 'creator_purchases'
-                                                ? 'border-primary bg-primary/5 font-medium ring-1 ring-primary/30'
-                                                : 'border-border text-muted-foreground hover:border-primary/40',
-                                        )}
-                                    >
-                                        <Receipt className="size-3.5 text-primary" />
-                                        Buy &amp; reimburse
-                                    </button>
-                                </div>
-                            </div>
+                            <FulfillmentMethodPicker
+                                value={chosenMethod}
+                                onChange={setChosenMethod}
+                            />
                         )}
 
                         <div className="rounded-xl bg-muted/45 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">

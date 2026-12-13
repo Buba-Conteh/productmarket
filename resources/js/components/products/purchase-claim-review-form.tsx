@@ -14,6 +14,11 @@ type Props = {
     claim: ProductPurchaseClaim;
     maxCap: string | null;
     reservedAmount?: string;
+    /**
+     * False once the job has ended (cancelled after purchase): the creator can
+     * no longer resubmit, so the brand settles the receipt — approve or reject.
+     */
+    jobActive?: boolean;
 };
 
 type Mode = 'approve' | 'corrections' | 'reject';
@@ -29,6 +34,7 @@ export function PurchaseClaimReviewForm({
     claim,
     maxCap,
     reservedAmount,
+    jobActive = true,
 }: Props) {
     const capNum = Number(maxCap ?? reservedAmount ?? claim.claimed_total);
     const claimedNum = Number(claim.claimed_total);
@@ -104,19 +110,21 @@ export function PurchaseClaimReviewForm({
                     <Check className="size-3.5" />
                     Approve expense
                 </Button>
-                <Button
-                    type="button"
-                    size="sm"
-                    variant={mode === 'corrections' ? 'default' : 'outline'}
-                    className="gap-1.5 text-xs"
-                    onClick={() => {
-                        setMode('corrections');
-                        setErrors({});
-                    }}
-                >
-                    <AlertTriangle className="size-3.5" />
-                    Request corrections
-                </Button>
+                {jobActive && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={mode === 'corrections' ? 'default' : 'outline'}
+                        className="gap-1.5 text-xs"
+                        onClick={() => {
+                            setMode('corrections');
+                            setErrors({});
+                        }}
+                    >
+                        <AlertTriangle className="size-3.5" />
+                        Request corrections
+                    </Button>
+                )}
                 <Button
                     type="button"
                     size="sm"
@@ -188,9 +196,9 @@ export function PurchaseClaimReviewForm({
                     </div>
 
                     <p className="text-xs text-muted-foreground">
-                        Approving the receipt alone does not pay out early —
-                        reimbursement releases automatically once both receipt
-                        and content are approved.
+                        {jobActive
+                            ? 'Approving the receipt alone does not pay out early — reimbursement releases automatically once both receipt and content are approved.'
+                            : 'This job was cancelled after the creator bought the product. Approving repays them now; rejecting returns the reserve to your fund.'}
                     </p>
 
                     <Button type="submit" disabled={submitting} size="sm">

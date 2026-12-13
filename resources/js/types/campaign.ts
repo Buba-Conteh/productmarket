@@ -148,6 +148,8 @@ export type CampaignApplication = {
     pitch: string | null;
     proposed_rate?: string | null;
     variant_preference?: string | null;
+    /** Set only when the product offer lets the creator choose. */
+    product_method?: 'brand_ships' | 'creator_purchases' | null;
     status: 'pending' | 'approved' | 'rejected';
     created_at: string;
     creator?: CreatorProof | null;
