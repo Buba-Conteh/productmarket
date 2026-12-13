@@ -7,8 +7,24 @@ type Props = {
 
 /** Compact list of the creator's wallet figures — same numbers as the Wallet page. */
 export function WalletBalanceList({ wallet }: Props) {
+    const hasReimbursements =
+        Number(wallet.reimbursements_paid ?? 0) > 0 ||
+        Number(wallet.reimbursements_pending ?? 0) > 0;
+
     const rows = [
         { label: 'Total paid out', value: wallet.total_earned },
+        ...(hasReimbursements
+            ? [
+                  {
+                      label: 'Content earnings (paid)',
+                      value: wallet.content_earned ?? '0.00',
+                  },
+                  {
+                      label: 'Product reimbursements (paid · 0% fee)',
+                      value: wallet.reimbursements_paid ?? '0.00',
+                  },
+              ]
+            : []),
         { label: 'Pending', value: wallet.pending_earnings },
         ...(Number(wallet.awaiting_account) > 0
             ? [

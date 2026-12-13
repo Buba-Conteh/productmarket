@@ -6,21 +6,48 @@ type Props = {
     fulfillment: ProductFulfillment;
 };
 
-/** Horizontal step tracker: request → approval → address → shipped → received → accepted. */
+/** Horizontal step tracker adapted for brand-shipped or creator-purchased products. */
 export function FulfillmentProgress({ fulfillment: f }: Props) {
-    const steps = [
-        { label: 'Requested', done: true },
-        { label: 'Approved', done: f.status === 'approved' },
-        {
-            label: 'Address',
-            done:
-                f.status === 'approved' &&
-                f.shipment_status !== 'awaiting_address',
-        },
-        { label: 'Shipped', done: f.shipped_at !== null },
-        { label: 'Received', done: f.received_at !== null },
-        { label: 'Content accepted', done: f.content_approved_at !== null },
-    ];
+    const isPurchase = f.method === 'creator_purchases';
+
+    const steps = isPurchase
+        ? [
+              { label: 'Requested', done: true },
+              { label: 'Authorized', done: f.status === 'approved' },
+              {
+                  label: 'Receipt sent',
+                  done: f.claim !== null && f.claim !== undefined,
+              },
+              { label: 'In hand', done: f.received_at !== null },
+              {
+                  label: 'Approved',
+                  done:
+                      f.content_approved_at !== null &&
+                      f.claim?.status === 'approved',
+              },
+              {
+                  label: 'Reimbursed',
+                  done:
+                      Boolean(f.reimbursement_released_at) ||
+                      Boolean(f.claim?.payout),
+              },
+          ]
+        : [
+              { label: 'Requested', done: true },
+              { label: 'Approved', done: f.status === 'approved' },
+              {
+                  label: 'Address',
+                  done:
+                      f.status === 'approved' &&
+                      f.shipment_status !== 'awaiting_address',
+              },
+              { label: 'Shipped', done: f.shipped_at !== null },
+              { label: 'Received', done: f.received_at !== null },
+              {
+                  label: 'Content accepted',
+                  done: f.content_approved_at !== null,
+              },
+          ];
 
     return (
         <ol className="grid grid-cols-3 gap-y-3 sm:grid-cols-6">

@@ -1,10 +1,11 @@
-import { Lock, Package } from 'lucide-react';
+import { Lock, Package, Receipt, Repeat, Truck } from 'lucide-react';
 import { CountryMultiSelect } from '@/components/products/country-multi-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import type { ProductPolicyFormData } from '@/types';
+import { cn } from '@/lib/utils';
+import type { FulfillmentMethod, ProductPolicyFormData } from '@/types';
 
 type Props = {
     value: ProductPolicyFormData;
@@ -17,13 +18,41 @@ type Props = {
     locked?: boolean;
 };
 
+const METHOD_OPTIONS: {
+    value: FulfillmentMethod;
+    label: string;
+    description: string;
+    icon: typeof Truck;
+}[] = [
+    {
+        value: 'brand_ships',
+        label: 'Brand ships sample',
+        description: 'You ship the product directly to approved creators.',
+        icon: Truck,
+    },
+    {
+        value: 'creator_purchases',
+        label: 'Creator buys & gets reimbursed',
+        description:
+            'Creators buy online or in-store, upload a receipt, and get reimbursed (0% fee) after content & receipt approval.',
+        icon: Receipt,
+    },
+    {
+        value: 'either',
+        label: 'Creator chooses either',
+        description:
+            'Let each creator pick direct shipping or reimbursed purchase.',
+        icon: Repeat,
+    },
+];
+
 function FieldError({ message }: { message?: string }) {
     return message ? (
         <p className="text-xs text-destructive">{message}</p>
     ) : null;
 }
 
-/** Brand-side campaign setting: ship a free product to hired creators. */
+/** Brand-side campaign setting: ship a sample or reimburse creator purchases. */
 export function ProductFulfillmentSettings({
     value,
     onChange,
@@ -32,6 +61,10 @@ export function ProductFulfillmentSettings({
 }: Props) {
     const error = (key: keyof ProductPolicyFormData) =>
         errors[`product_policy.${key}`];
+
+    const showsPurchase =
+        value.fulfillment_method === 'creator_purchases' ||
+        value.fulfillment_method === 'either';
 
     return (
         <div className="space-y-4 rounded-lg border p-4">
@@ -42,11 +75,11 @@ export function ProductFulfillmentSettings({
                         className="flex items-center gap-2"
                     >
                         <Package className="size-4" />
-                        Send creators a free product
+                        Include a physical product
                     </Label>
                     <p className="text-xs text-muted-foreground">
-                        Creators request the product, you approve and ship it,
-                        and they make content once it arrives.
+                        Ship free samples to creators or reimburse them when
+                        they buy your product online or in-store.
                     </p>
                 </div>
                 <Switch
@@ -67,6 +100,47 @@ export function ProductFulfillmentSettings({
 
             {value.enabled && (
                 <fieldset disabled={locked} className="space-y-4">
+                    {/* Fulfillment method selector */}
+                    <div className="space-y-2">
+                        <Label>How creators get the product</Label>
+                        <div className="grid gap-2.5 sm:grid-cols-3">
+                            {METHOD_OPTIONS.map((option) => {
+                                const Icon = option.icon;
+                                const selected =
+                                    value.fulfillment_method === option.value;
+
+                                return (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        disabled={locked}
+                                        onClick={() =>
+                                            onChange(
+                                                'fulfillment_method',
+                                                option.value,
+                                            )
+                                        }
+                                        className={cn(
+                                            'flex flex-col items-start gap-1.5 rounded-lg border p-3 text-left transition-all',
+                                            selected
+                                                ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                                                : 'border-border hover:border-primary/40',
+                                        )}
+                                    >
+                                        <span className="flex items-center gap-1.5 text-xs font-semibold">
+                                            <Icon className="size-3.5 text-primary" />
+                                            {option.label}
+                                        </span>
+                                        <span className="text-[11px] leading-snug text-muted-foreground">
+                                            {option.description}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <FieldError message={error('fulfillment_method')} />
+                    </div>
+
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-2 sm:col-span-2">
                             <Label htmlFor="pp_name">Product name</Label>
@@ -115,6 +189,131 @@ export function ProductFulfillmentSettings({
                             <FieldError message={error('product_url')} />
                         </div>
 
+                        {/* Purchase reimbursement terms */}
+                        {showsPurchase && (
+                            <div className="space-y-4 rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3.5 sm:col-span-2">
+                                <div>
+                                    <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                                        <Receipt className="size-3.5" />
+                                        Purchase reimbursement terms (USD · 0%
+                                        platform fee)
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                        You will fund a separate reimbursement
+                                        budget before authorizing creators to
+                                        buy. Reimbursements pay out once you
+                                        approve both receipt and content.
+                                    </p>
+                                </div>
+
+                                <div className="grid gap-3.5 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="pp_max_reimburse">
+                                            Max reimbursement per creator (USD)
+                                        </Label>
+                                        <Input
+                                            id="pp_max_reimburse"
+                                            type="number"
+                                            min="1"
+                                            step="0.01"
+                                            value={
+                                                value.max_reimbursement_amount
+                                            }
+                                            onChange={(e) =>
+                                                onChange(
+                                                    'max_reimbursement_amount',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="55.00"
+                                        />
+                                        <p className="text-[11px] text-muted-foreground">
+                                            Include room for sales tax (and
+                                            shipping if covered).
+                                        </p>
+                                        <FieldError
+                                            message={error(
+                                                'max_reimbursement_amount',
+                                            )}
+                                        />
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="pp_tax_pct">
+                                            Tax allowance % (optional)
+                                        </Label>
+                                        <Input
+                                            id="pp_tax_pct"
+                                            type="number"
+                                            min="0"
+                                            max="50"
+                                            step="0.5"
+                                            value={value.tax_allowance_pct}
+                                            onChange={(e) =>
+                                                onChange(
+                                                    'tax_allowance_pct',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="10"
+                                        />
+                                        <FieldError
+                                            message={error('tax_allowance_pct')}
+                                        />
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-3 rounded-md border bg-background px-3 py-2 sm:col-span-2">
+                                        <div className="space-y-0.5">
+                                            <Label
+                                                htmlFor="pp_covers_delivery"
+                                                className="text-xs"
+                                            >
+                                                Cover delivery / shipping fees
+                                            </Label>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                Include online shipping fees on
+                                                the creator&apos;s receipt (up
+                                                to the cap).
+                                            </p>
+                                        </div>
+                                        <Switch
+                                            id="pp_covers_delivery"
+                                            checked={value.covers_delivery_cost}
+                                            disabled={locked}
+                                            onCheckedChange={(v) =>
+                                                onChange(
+                                                    'covers_delivery_cost',
+                                                    v,
+                                                )
+                                            }
+                                        />
+                                    </div>
+
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="pp_channels">
+                                            Where to buy / store instructions
+                                            (optional)
+                                        </Label>
+                                        <Textarea
+                                            id="pp_channels"
+                                            rows={2}
+                                            value={value.purchase_channels}
+                                            onChange={(e) =>
+                                                onChange(
+                                                    'purchase_channels',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="e.g. Amazon US, Target in-store, or our official Shopify store (standard 30ml bottle only)"
+                                        />
+                                        <FieldError
+                                            message={error('purchase_channels')}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         <div className="space-y-2 sm:col-span-2">
                             <Label htmlFor="pp_description">
                                 Description (optional)
@@ -152,7 +351,7 @@ export function ProductFulfillmentSettings({
 
                         <div className="space-y-2">
                             <Label htmlFor="pp_units">
-                                Units available (optional)
+                                Max creators / units (optional)
                             </Label>
                             <Input
                                 id="pp_units"
@@ -174,7 +373,11 @@ export function ProductFulfillmentSettings({
                     </p>
 
                     <div className="space-y-2">
-                        <Label>Ships to</Label>
+                        <Label>
+                            {value.fulfillment_method === 'creator_purchases'
+                                ? 'Eligible countries'
+                                : 'Eligible / shipping countries'}
+                        </Label>
                         <CountryMultiSelect
                             value={value.eligible_countries}
                             disabled={locked}

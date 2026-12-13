@@ -5,28 +5,36 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Product;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Product\ApprovePurchaseClaimRequest;
 use App\Http\Requests\Product\CancelProductRequest;
 use App\Http\Requests\Product\ExtendDeadlineRequest;
+use App\Http\Requests\Product\FundProductBudgetRequest;
 use App\Http\Requests\Product\MarkShippedRequest;
 use App\Http\Requests\Product\RejectProductRequest;
 use App\Http\Requests\Product\ResolveProblemRequest;
+use App\Http\Requests\Product\ReviewPurchaseClaimRequest;
 use App\Http\Resources\ProductFulfillmentResource;
 use App\Models\Campaign;
 use App\Models\ProductFulfillment;
 use App\Services\Creators\CreatorProofPresenter;
 use App\Services\ProductFulfillmentService;
+use App\Services\ProductFundingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Brand side of brand-shipped products: hire, ship, resolve problems, accept content.
+ * Brand side of physical product fulfillment: hire, fund reimbursements,
+ * ship samples, review receipts, resolve problems, and accept content.
  */
 final class BrandProductFulfillmentController extends Controller
 {
     public function __construct(
         private readonly ProductFulfillmentService $service,
+        private readonly ProductFundingService $funding,
         private readonly CreatorProofPresenter $proofPresenter,
     ) {}
 
@@ -36,10 +44,12 @@ final class BrandProductFulfillmentController extends Controller
 
         $fulfillments = $campaign->productFulfillments()
             ->with([
+                'campaign:id,brand_profile_id',
                 'creator.user:id,name,avatar,country',
                 'creator.niches:id,name',
                 'creator.user.socialAccounts.platform:id,name,slug',
                 'entry:id,status,submitted_at',
+                'claim.payout:id,product_claim_id,status,net_amount,paid_at',
             ])
             ->latest()
             ->get();
@@ -48,13 +58,18 @@ final class BrandProductFulfillmentController extends Controller
             $fulfillments->pluck('creator')->filter()->all(),
         );
 
+        $policy = $campaign->productPolicy;
+
         return Inertia::render('products/brand/index', [
             'campaign' => [
                 'id' => $campaign->id,
                 'title' => $campaign->title,
                 'status' => $campaign->status,
             ],
-            'policy' => $campaign->productPolicy,
+            'policy' => $policy,
+            'fundingSummary' => $policy?->supportsPurchase()
+                ? $this->funding->summaryForCampaign($campaign)
+                : null,
             'fulfillments' => $fulfillments
                 ->map(fn (ProductFulfillment $f) => ProductFulfillmentResource::make($f)
                     ->withCreatorProof($proofs[$f->creator_profile_id] ?? null)
@@ -68,11 +83,13 @@ final class BrandProductFulfillmentController extends Controller
         $this->authorizeBrand($request, $campaign, $fulfillment);
 
         $fulfillment->load([
+            'campaign:id,brand_profile_id',
             'creator.user:id,name,avatar,country',
             'creator.niches:id,name',
             'creator.user.socialAccounts.platform:id,name,slug',
             'entry',
             'address',
+            'claim.payout:id,product_claim_id,status,net_amount,paid_at',
             'events.actor:id,name',
         ]);
 
@@ -93,13 +110,33 @@ final class BrandProductFulfillmentController extends Controller
         ]);
     }
 
+    public function fund(FundProductBudgetRequest $request, Campaign $campaign): RedirectResponse
+    {
+        $this->authorizeBrand($request, $campaign);
+
+        $funding = $this->funding->fund(
+            $campaign,
+            $request->user(),
+            (string) $request->validated('amount'),
+        );
+
+        return back()->with(
+            'success',
+            'Added $'.number_format((float) $funding->total_funded, 2).' to the campaign product reimbursement fund.',
+        );
+    }
+
     public function approve(Request $request, Campaign $campaign, ProductFulfillment $fulfillment): RedirectResponse
     {
         $this->authorizeBrand($request, $campaign, $fulfillment);
 
-        $this->service->approve($fulfillment, $request->user());
+        $approved = $this->service->approve($fulfillment, $request->user());
 
-        return back()->with('success', 'Creator approved. They will add a delivery address next.');
+        $message = $approved->isPurchaseMethod()
+            ? 'Creator authorized to purchase. Funds have been reserved from your reimbursement budget.'
+            : 'Creator approved. They will add a delivery address next.';
+
+        return back()->with('success', $message);
     }
 
     public function reject(RejectProductRequest $request, Campaign $campaign, ProductFulfillment $fulfillment): RedirectResponse
@@ -118,6 +155,77 @@ final class BrandProductFulfillmentController extends Controller
         $this->service->markShipped($fulfillment, $request->user(), $request->validated());
 
         return back()->with('success', 'Shipment recorded. The creator has been notified.');
+    }
+
+    public function approveClaim(
+        ApprovePurchaseClaimRequest $request,
+        Campaign $campaign,
+        ProductFulfillment $fulfillment,
+    ): RedirectResponse {
+        $this->authorizeBrand($request, $campaign, $fulfillment);
+
+        $this->service->approvePurchaseClaim(
+            $fulfillment,
+            $request->user(),
+            (string) $request->validated('approved_amount'),
+            $request->validated('reviewer_note'),
+        );
+
+        $fresh = $fulfillment->fresh();
+        $message = $fresh?->reimbursement_released_at !== null
+            ? 'Receipt approved and reimbursement payout queued (0% platform fee).'
+            : 'Receipt approved. Reimbursement will release automatically once content is accepted.';
+
+        return back()->with('success', $message);
+    }
+
+    public function requestClaimCorrections(
+        ReviewPurchaseClaimRequest $request,
+        Campaign $campaign,
+        ProductFulfillment $fulfillment,
+    ): RedirectResponse {
+        $this->authorizeBrand($request, $campaign, $fulfillment);
+
+        $this->service->requestClaimCorrections(
+            $fulfillment,
+            $request->user(),
+            $request->validated('reason'),
+        );
+
+        return back()->with('success', 'Corrections requested. The creator can update and resubmit their receipt.');
+    }
+
+    public function rejectClaim(
+        ReviewPurchaseClaimRequest $request,
+        Campaign $campaign,
+        ProductFulfillment $fulfillment,
+    ): RedirectResponse {
+        $this->authorizeBrand($request, $campaign, $fulfillment);
+
+        $this->service->rejectPurchaseClaim(
+            $fulfillment,
+            $request->user(),
+            $request->validated('reason'),
+        );
+
+        return back()->with('success', 'Purchase receipt rejected.');
+    }
+
+    public function downloadReceipt(
+        Request $request,
+        Campaign $campaign,
+        ProductFulfillment $fulfillment,
+    ): StreamedResponse {
+        $this->authorizeBrand($request, $campaign, $fulfillment);
+
+        $claim = $fulfillment->claim;
+        abort_unless(
+            $claim !== null && Storage::disk('local')->exists($claim->receipt_path),
+            404,
+            'Receipt file not found.',
+        );
+
+        return Storage::disk('local')->response($claim->receipt_path, $claim->receipt_original_name);
     }
 
     public function resolveProblem(ResolveProblemRequest $request, Campaign $campaign, ProductFulfillment $fulfillment): RedirectResponse
@@ -141,9 +249,13 @@ final class BrandProductFulfillmentController extends Controller
     {
         $this->authorizeBrand($request, $campaign, $fulfillment);
 
-        $this->service->acceptContent($fulfillment, $request->user());
+        $accepted = $this->service->acceptContent($fulfillment, $request->user());
 
-        return back()->with('success', 'Content accepted — this product job is complete.');
+        $message = $accepted->reimbursement_released_at !== null
+            ? 'Content accepted and product reimbursement payout queued (0% platform fee).'
+            : 'Content accepted — this product job is complete.';
+
+        return back()->with('success', $message);
     }
 
     public function cancel(CancelProductRequest $request, Campaign $campaign, ProductFulfillment $fulfillment): RedirectResponse

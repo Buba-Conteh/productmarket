@@ -146,6 +146,20 @@ export default function CreatorProductShow({
                                         fulfillment.terms
                                             .content_days_after_receipt
                                     }
+                                    method={fulfillment.method}
+                                    maxReimbursementAmount={
+                                        fulfillment.terms
+                                            .max_reimbursement_amount
+                                    }
+                                    taxAllowancePct={
+                                        fulfillment.terms.tax_allowance_pct
+                                    }
+                                    coversDeliveryCost={
+                                        fulfillment.terms.covers_delivery_cost
+                                    }
+                                    purchaseChannels={
+                                        fulfillment.terms.purchase_channels
+                                    }
                                 />
                             </CardContent>
                         </Card>

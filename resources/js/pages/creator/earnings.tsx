@@ -52,6 +52,7 @@ const PAYOUT_TYPE_LABELS: Record<string, string> = {
     ripple_milestone: 'Ripple Milestone',
     pitch_payment: 'Pitch Payment',
     referral_bonus: 'Referral Bonus',
+    product_reimbursement: 'Product Reimbursement',
 };
 
 function formatCurrency(value: string | number): string {
@@ -115,9 +116,17 @@ export default function CreatorEarnings({
     awaiting_account,
     paid_count,
     pending_count,
+    content_earned,
+    content_pending,
+    reimbursements_paid,
+    reimbursements_pending,
     stripe_connect_status,
     payouts,
 }: Props) {
+    const hasReimbursements =
+        Number(reimbursements_paid ?? 0) > 0 ||
+        Number(reimbursements_pending ?? 0) > 0;
+
     return (
         <>
             <Head title="Earnings" />
@@ -125,7 +134,7 @@ export default function CreatorEarnings({
             <div className="space-y-8 p-6">
                 <Heading
                     title="Earnings"
-                    description="Your payout history and current balance"
+                    description="Your content earnings, product reimbursements, and payout history"
                 />
 
                 <PayoutAccountBanner
@@ -136,7 +145,7 @@ export default function CreatorEarnings({
                 {/* Stat cards */}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     <StatCard
-                        label="Total Earned"
+                        label="Total Paid Out"
                         value={formatCurrency(total_earned)}
                         icon={Wallet}
                         accent="primary"
@@ -152,6 +161,51 @@ export default function CreatorEarnings({
                         icon={DollarSign}
                     />
                 </div>
+
+                {hasReimbursements && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Card>
+                            <CardContent className="flex items-center justify-between p-4">
+                                <div>
+                                    <p className="text-xs font-medium text-muted-foreground">
+                                        Content Earnings (Paid / Pending)
+                                    </p>
+                                    <p className="mt-1 text-lg font-semibold tabular-nums">
+                                        {formatCurrency(content_earned ?? 0)}
+                                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                            +
+                                            {formatCurrency(
+                                                content_pending ?? 0,
+                                            )}{' '}
+                                            pending
+                                        </span>
+                                    </p>
+                                </div>
+                            </CardContent>
+                        </Card>
+                        <Card className="border-emerald-500/25 bg-emerald-500/5">
+                            <CardContent className="flex items-center justify-between p-4">
+                                <div>
+                                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                        Product Reimbursements (0% fee)
+                                    </p>
+                                    <p className="mt-1 text-lg font-semibold tabular-nums">
+                                        {formatCurrency(
+                                            reimbursements_paid ?? 0,
+                                        )}
+                                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                            +
+                                            {formatCurrency(
+                                                reimbursements_pending ?? 0,
+                                            )}{' '}
+                                            pending
+                                        </span>
+                                    </p>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
 
                 <Separator />
 

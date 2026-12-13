@@ -1,19 +1,19 @@
 # Product Shipping and Purchase Reimbursement
 
-**Status:** Slice 1 (brand-shipped samples) in progress; slices 2–3 planned.  
-**Updated:** 2026-12-11  
-**Branch:** `feature/product-shipping-samples` (slice 1, from `staging`); original spec on `feature/product-shipping-and-reimbursement`  
-**Source reviewed:** `main` at `5c50507a4f89adc146ed69003386876e6d0022aa`; re-checked against `staging` at `79b0a9a` on 2026-12-11
+**Status:** Slice 1 (brand-shipped samples) & Slice 2 (purchase reimbursement) implemented; Slice 3 (payment-trigger changes) planned.  
+**Updated:** 2026-12-12  
+**Branch:** `feature/product-purchase-reimbursement` (slice 2, from `staging`); slice 1 merged on `staging`  
+**Source reviewed:** `main` at `5c50507a4f89adc146ed69003386876e6d0022aa`; re-checked against `staging` at `39912b5` on 2026-12-12
 
 ## Delivery Slices
 
 The specification below is delivered in three independently shippable slices, ordered by risk:
 
-| Slice | Scope | Money movement |
-|---|---|---|
-| **1 — Brand-shipped samples** | Product policy (brand ships only), "Free product" badge + feed filter, request/approval, private address, manual tracking, receipt confirmation, content deadline from `received_at`, problem reports with recorded resolution, product-specific content acceptance, entry gating, feature flag. | None. Existing payout timing is untouched. |
-| **2 — Purchase reimbursement** | Creator-purchases method, `product_fundings` + reservations, private receipts, expense review, `product_reimbursement` payout type, wallet breakdown. | Brand funding charge + reimbursement transfers. |
-| **3 — Payment-trigger changes** | Approval-based service payment for product-enabled Pitch jobs (guarding `markLive()` / `confirmPitchLive()`), Contest non-winner reimbursement path, cancellation/refund with reservations. | Changes when existing service payments fire. |
+| Slice | Scope | Money movement | Status |
+|---|---|---|---|
+| **1 — Brand-shipped samples** | Product policy (brand ships only), "Free product" badge + feed filter, request/approval, private address, manual tracking, receipt confirmation, content deadline from `received_at`, problem reports with recorded resolution, product-specific content acceptance, entry gating, feature flag. | None. Existing payout timing is untouched. | ✅ Implemented |
+| **2 — Purchase reimbursement** | Creator-purchases & either methods, `product_fundings` + atomic reservations, private receipts, brand expense review/adjustments, zero-fee `product_reimbursement` payout type (separate from campaign escrow & video-rights transfer), wallet breakdown. | Brand funding charge + reimbursement transfers. | 🟡 Implemented (awaiting migration & staging verification) |
+| **3 — Payment-trigger changes** | Approval-based service payment for product-enabled Pitch jobs (guarding `markLive()` / `confirmPitchLive()`), Contest non-winner reimbursement path, cancellation/refund with reservations. | Changes when existing service payments fire. | ⏳ Planned |
 
 Slice progress is tracked in `context/features/product-shipping-samples.md`.
 

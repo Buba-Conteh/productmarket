@@ -25,11 +25,15 @@ final class Payout extends Model
      */
     public const string LEGACY_INACTIVE_ACCOUNT_REASON = 'Creator Stripe Connect account is not active.';
 
+    public const string TYPE_PRODUCT_REIMBURSEMENT = 'product_reimbursement';
+
     protected $fillable = [
         'entry_id',
         'creator_profile_id',
         'campaign_id',
         'referral_id',
+        'product_claim_id',
+        'product_funding_id',
         'gross_amount',
         'platform_fee',
         'net_amount',
@@ -70,6 +74,16 @@ final class Payout extends Model
     public function referral(): BelongsTo
     {
         return $this->belongsTo(Referral::class);
+    }
+
+    public function productClaim(): BelongsTo
+    {
+        return $this->belongsTo(ProductPurchaseClaim::class, 'product_claim_id');
+    }
+
+    public function productFunding(): BelongsTo
+    {
+        return $this->belongsTo(ProductFunding::class, 'product_funding_id');
     }
 
     public function rippleEarnings(): HasMany

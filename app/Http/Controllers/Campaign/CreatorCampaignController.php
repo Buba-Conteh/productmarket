@@ -81,6 +81,7 @@ final class CreatorCampaignController extends Controller
 
             $productFulfillment = $fulfillment ? [
                 'id' => $fulfillment->id,
+                'method' => $fulfillment->method,
                 'status' => $fulfillment->status,
                 'shipment_status' => $fulfillment->shipment_status,
                 'can_submit' => $fulfillment->canSubmitContent(),

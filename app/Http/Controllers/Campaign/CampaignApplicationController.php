@@ -149,7 +149,7 @@ final class CampaignApplicationController extends Controller
             try {
                 // The application notice below tells the creator, so skip the
                 // separate "product approved" notice to avoid a duplicate.
-                $fulfillments->createApprovedForPitch(
+                $fulfillment = $fulfillments->createApprovedForPitch(
                     $application->setRelation('campaign', $campaign),
                     $request->user(),
                     notifyCreator: false,
@@ -161,7 +161,11 @@ final class CampaignApplicationController extends Controller
             $application->update(['status' => 'approved']);
             $this->notifyCreator($application);
 
-            return back()->with('success', 'Application approved & product slot reserved. The creator can now enter their delivery address.');
+            $message = $fulfillment->isPurchaseMethod()
+                ? 'Application approved & purchase reimbursement reserved. The creator can now buy the product and upload their receipt.'
+                : 'Application approved & product slot reserved. The creator can now enter their delivery address.';
+
+            return back()->with('success', $message);
         }
 
         $application->update(['status' => 'approved']);

@@ -6,17 +6,19 @@ type Props = {
     checked: boolean;
     onChange: (checked: boolean) => void;
     contentDays: number;
+    isPurchase?: boolean;
 };
 
 /**
- * Checkbox a creator ticks to accept the free-product terms. Used when
- * requesting a product and when applying to a Pitch campaign that ships one.
+ * Checkbox a creator ticks to accept the product terms. Used when requesting a
+ * product and when applying to a Pitch campaign that includes one.
  */
 export function ProductTermsConsent({
     id,
     checked,
     onChange,
     contentDays,
+    isPurchase = false,
 }: Props) {
     return (
         <div className="flex items-start gap-2">
@@ -26,8 +28,9 @@ export function ProductTermsConsent({
                 onCheckedChange={(v) => onChange(v === true)}
             />
             <Label htmlFor={id} className="text-xs leading-snug font-normal">
-                I accept the product terms and will submit content within{' '}
-                {contentDays} days of receiving the product.
+                {isPurchase
+                    ? `I will wait for brand purchase authorization before buying and submit content within ${contentDays} days of receiving the product.`
+                    : `I accept the product terms and will submit content within ${contentDays} days of receiving the product.`}
             </Label>
         </div>
     );
