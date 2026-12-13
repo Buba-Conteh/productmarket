@@ -17,6 +17,8 @@ import type { ProductFundingSummary } from '@/types';
 type Props = {
     campaignId: string;
     summary: ProductFundingSummary;
+    /** False once the campaign is closed, completed or cancelled. */
+    canFund?: boolean;
 };
 
 /**
@@ -24,7 +26,11 @@ type Props = {
  * Keeps product reimbursement funding clearly separate from campaign escrow
  * and lets the brand top up funds before approving creator purchases.
  */
-export function ReimbursementFundCard({ campaignId, summary }: Props) {
+export function ReimbursementFundCard({
+    campaignId,
+    summary,
+    canFund = true,
+}: Props) {
     const cap = Number(summary.max_per_creator ?? 0);
     const defaultTopUp = cap > 0 ? String((cap * 5).toFixed(2)) : '250.00';
 
@@ -35,7 +41,7 @@ export function ReimbursementFundCard({ campaignId, summary }: Props) {
     );
     const [error, setError] = useState<string | null>(null);
 
-    const needsFunds = cap > 0 && Number(summary.available) < cap;
+    const needsFunds = canFund && cap > 0 && Number(summary.available) < cap;
 
     const presets =
         cap > 0
@@ -99,15 +105,17 @@ export function ReimbursementFundCard({ campaignId, summary }: Props) {
                         </div>
                     </div>
 
-                    <Button
-                        size="sm"
-                        variant={needsFunds ? 'default' : 'outline'}
-                        className="gap-1.5"
-                        onClick={() => setShowTopUp((prev) => !prev)}
-                    >
-                        <Plus className="size-3.5" />
-                        {showTopUp ? 'Hide top-up' : 'Add funds'}
-                    </Button>
+                    {canFund && (
+                        <Button
+                            size="sm"
+                            variant={needsFunds ? 'default' : 'outline'}
+                            className="gap-1.5"
+                            onClick={() => setShowTopUp((prev) => !prev)}
+                        >
+                            <Plus className="size-3.5" />
+                            {showTopUp ? 'Hide top-up' : 'Add funds'}
+                        </Button>
+                    )}
                 </div>
 
                 {/* Balance metrics */}
@@ -162,7 +170,16 @@ export function ReimbursementFundCard({ campaignId, summary }: Props) {
                     </div>
                 )}
 
-                {showTopUp && (
+                {!canFund && (
+                    <p className="rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground">
+                        This campaign is no longer live, so the fund can&apos;t
+                        be topped up.
+                        {Number(summary.total_refunded) > 0 &&
+                            ` ${formatUsd(summary.total_refunded)} has been refunded to you.`}
+                    </p>
+                )}
+
+                {canFund && showTopUp && (
                     <form
                         onSubmit={submitFunding}
                         className="space-y-3 rounded-xl border bg-muted/25 p-4"

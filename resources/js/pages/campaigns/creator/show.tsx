@@ -24,6 +24,7 @@ import type { HeroStat } from '@/components/campaigns/campaign-hero';
 import { CampaignInspirationGrid } from '@/components/campaigns/campaign-inspiration-grid';
 import { CampaignResourcesList } from '@/components/campaigns/campaign-resources-list';
 import { CreatorTakeHomeCard } from '@/components/campaigns/creator-take-home-card';
+import { FulfillmentMethodPicker } from '@/components/products/fulfillment-method-picker';
 import { ProductOfferCard } from '@/components/products/product-offer-card';
 import { ProductTermsConsent } from '@/components/products/product-terms-consent';
 import { Badge } from '@/components/ui/badge';
@@ -46,7 +47,11 @@ import {
 } from '@/lib/campaign-format';
 import { feePct, netAmount, takeHomeHeadline } from '@/lib/creator-pay';
 import { formatUsd } from '@/lib/format';
-import type { Campaign, ProductFulfillmentSummary } from '@/types';
+import type {
+    Campaign,
+    ChosenFulfillmentMethod,
+    ProductFulfillmentSummary,
+} from '@/types';
 
 type Props = {
     campaign: Campaign;
@@ -145,11 +150,19 @@ export default function CreatorCampaignShow({
     const [pitchText, setPitchText] = useState('');
     const [proposedRate, setProposedRate] = useState('');
     const [variantPreference, setVariantPreference] = useState('');
+    const [productMethod, setProductMethod] =
+        useState<ChosenFulfillmentMethod>('brand_ships');
     const [acceptTerms, setAcceptTerms] = useState(false);
     const [applyError, setApplyError] = useState<string | null>(null);
     const [applying, setApplying] = useState(false);
     const [showPitchForm, setShowPitchForm] = useState(false);
     const [copiedHashtags, setCopiedHashtags] = useState(false);
+
+    const productOfferMethod = campaign.product_policy?.fulfillment_method;
+    const isEitherProductOffer = productOfferMethod === 'either';
+    const appliesToBuyProduct = isEitherProductOffer
+        ? productMethod === 'creator_purchases'
+        : productOfferMethod === 'creator_purchases';
 
     const eligibleCountries = campaign.product_policy?.eligible_countries ?? [];
     const shippingIneligible =
@@ -167,12 +180,14 @@ export default function CreatorCampaignShow({
                 pitch: pitchText.trim() || null,
                 proposed_rate: proposedRate ? Number(proposedRate) : null,
                 variant_preference: variantPreference.trim() || null,
+                product_method: isEitherProductOffer ? productMethod : null,
                 accept_terms: acceptTerms ? '1' : '0',
             },
             {
                 onError: (errors) =>
                     setApplyError(
                         errors.accept_terms ??
+                            errors.product_method ??
                             errors.country ??
                             errors.proposed_rate ??
                             errors.variant_preference ??
@@ -915,9 +930,23 @@ export default function CreatorCampaignShow({
                                                         />
                                                     </div>
 
+                                                    {isEitherProductOffer && (
+                                                        <FulfillmentMethodPicker
+                                                            value={
+                                                                productMethod
+                                                            }
+                                                            onChange={
+                                                                setProductMethod
+                                                            }
+                                                        />
+                                                    )}
+
                                                     {campaign.product_policy && (
                                                         <p className="rounded-lg bg-violet-50 px-3 py-2 text-[11px] leading-relaxed text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
-                                                            Includes free{' '}
+                                                            Includes{' '}
+                                                            {appliesToBuyProduct
+                                                                ? 'reimbursed '
+                                                                : 'free '}
                                                             <span className="font-semibold">
                                                                 {
                                                                     campaign
@@ -925,12 +954,10 @@ export default function CreatorCampaignShow({
                                                                         .product_name
                                                                 }
                                                             </span>
-                                                            . If approved, a
-                                                            unit is reserved
-                                                            automatically so you
-                                                            can add your
-                                                            delivery address
-                                                            right away.
+                                                            .{' '}
+                                                            {appliesToBuyProduct
+                                                                ? 'If approved, reimbursement funds are reserved automatically so you can buy the product and upload your receipt right away.'
+                                                                : 'If approved, a unit is reserved automatically so you can add your delivery address right away.'}
                                                         </p>
                                                     )}
 
@@ -947,6 +974,9 @@ export default function CreatorCampaignShow({
                                                                 campaign
                                                                     .product_policy
                                                                     .content_delivery_days
+                                                            }
+                                                            isPurchase={
+                                                                appliesToBuyProduct
                                                             }
                                                         />
                                                     )}

@@ -120,7 +120,12 @@ final class AdminAnalyticsController extends Controller
             ->value('pending') ?? 0;
 
         // Totals
-        $totalGmv = DB::table('payouts')->where('status', 'paid')->where('payout_type', '!=', 'referral_bonus')->sum('gross_amount');
+        // Referral bonuses (platform-funded) and product reimbursements
+        // (zero-fee purchase repayments) are not marketplace GMV.
+        $totalGmv = DB::table('payouts')
+            ->where('status', 'paid')
+            ->whereNotIn('payout_type', ['referral_bonus', 'product_reimbursement'])
+            ->sum('gross_amount');
         $totalRevenue = DB::table('payouts')->where('status', 'paid')->sum('platform_fee');
         $takeRate = $totalGmv > 0 ? round($totalRevenue / $totalGmv * 100, 2) : 0;
 

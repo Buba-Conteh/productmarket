@@ -20,7 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatUsd } from '@/lib/format';
-import { formatShortDate } from '@/lib/product-fulfillment';
+import { formatShortDate, receiptNeedsReview } from '@/lib/product-fulfillment';
 import { cn } from '@/lib/utils';
 import type {
     CampaignProductPolicy,
@@ -49,12 +49,7 @@ function matchesFilter(f: ProductFulfillment, filter: FilterKey): boolean {
         case 'to_review':
             return f.status === 'requested';
         case 'receipts':
-            return (
-                f.status === 'approved' &&
-                f.method === 'creator_purchases' &&
-                Boolean(f.claim) &&
-                f.claim?.status !== 'approved'
-            );
+            return receiptNeedsReview(f);
         case 'to_ship':
             return (
                 f.status === 'approved' && f.shipment_status === 'ready_to_ship'
@@ -221,6 +216,9 @@ export default function BrandProductIndex({
                     <ReimbursementFundCard
                         campaignId={campaign.id}
                         summary={fundingSummary}
+                        canFund={['draft', 'pending_escrow', 'active'].includes(
+                            campaign.status,
+                        )}
                     />
                 )}
 
@@ -285,11 +283,7 @@ export default function BrandProductIndex({
                         {visible.map((f) => {
                             const isPendingReview = f.status === 'requested';
                             const isPurchase = f.method === 'creator_purchases';
-                            const receiptNeedsReview =
-                                isPurchase &&
-                                f.status === 'approved' &&
-                                f.claim &&
-                                f.claim.status !== 'approved';
+                            const needsReceiptReview = receiptNeedsReview(f);
 
                             return (
                                 <Card
@@ -460,7 +454,7 @@ export default function BrandProductIndex({
                                                     <Link
                                                         href={`/campaigns/${campaign.id}/products/${f.id}`}
                                                     >
-                                                        {receiptNeedsReview
+                                                        {needsReceiptReview
                                                             ? 'Review receipt'
                                                             : f.shipment_status ===
                                                                     'ready_to_ship' &&

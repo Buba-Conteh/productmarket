@@ -176,15 +176,31 @@ final class ProductFulfillment extends Model
     }
 
     /**
-     * True when both brand expense approval and brand content approval exist
-     * for a creator-purchased product arrangement.
+     * True when a creator-purchased arrangement is ready to reimburse: the
+     * brand approved the receipt AND either accepted the content, or settled
+     * the receipt after the job was cancelled (the creator had already spent
+     * the money, and the brand chose to repay it).
      */
     public function isReimbursementEligible(): bool
     {
+        if (! $this->isPurchaseMethod() || ! ($this->claim?->isApproved() ?? false)) {
+            return false;
+        }
+
+        return ($this->isApproved() && $this->content_approved_at !== null)
+            || $this->isCancelledWithClaim();
+    }
+
+    /**
+     * Cancelled after the creator submitted a purchase receipt. The reserve is
+     * kept for these, and the brand must still settle the receipt — approve
+     * (repays the creator) or reject (frees the reserve).
+     */
+    public function isCancelledWithClaim(): bool
+    {
         return $this->isPurchaseMethod()
-            && $this->isApproved()
-            && $this->content_approved_at !== null
-            && ($this->claim?->isApproved() ?? false);
+            && $this->status === self::STATUS_CANCELLED
+            && $this->claim !== null;
     }
 
     /** Hired and holding the product — the creator may make and submit content. */

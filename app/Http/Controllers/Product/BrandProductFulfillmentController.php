@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Product;
 
+use App\Exceptions\ProductAllocationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Product\ApprovePurchaseClaimRequest;
 use App\Http\Requests\Product\CancelProductRequest;
@@ -130,7 +131,11 @@ final class BrandProductFulfillmentController extends Controller
     {
         $this->authorizeBrand($request, $campaign, $fulfillment);
 
-        $approved = $this->service->approve($fulfillment, $request->user());
+        try {
+            $approved = $this->service->approve($fulfillment, $request->user());
+        } catch (ProductAllocationException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         $message = $approved->isPurchaseMethod()
             ? 'Creator authorized to purchase. Funds have been reserved from your reimbursement budget.'

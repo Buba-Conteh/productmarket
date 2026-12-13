@@ -160,7 +160,7 @@ final class DashboardController
 
         return Inertia::render('dashboard', [
             'stats' => [
-                'total_earned' => $summary->totalEarned,
+                'total_earned' => $summary->contentEarned,
                 'pending_earnings' => $summary->pending,
                 'awaiting_account' => $summary->awaitingAccount,
                 'active_entries' => $activeEntries,

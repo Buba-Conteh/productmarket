@@ -17,6 +17,25 @@ The specification below is delivered in three independently shippable slices, or
 
 Slice progress is tracked in `context/features/product-shipping-samples.md`.
 
+## Slice 2 Review Follow-ups (2026-12-12)
+
+Branch `fix/product-reimbursement-followups` (from `staging`). Fixes found reviewing slice 2:
+
+| # | Problem | Fix |
+|---|---|---|
+| 1 | Every transfer used idempotency key `payout_transfer_{id}`. Stripe replays the first response (failures too) for 24h, so automatic and admin retries of **any** payout type just replayed the failure. | New `payouts.transfer_attempts` column, incremented (never reset) when a payout is claimed for transfer. Key is now `payout_transfer_{id}_{attempt}`. |
+| 2 | Cancelling a campaign never refunded `product_fundings`. | `ProductFundingService::refundAvailable()` refunds unreserved money per funding row (partial refund on its PaymentIntent, locked, idempotent; stub rows update the ledger only). `CampaignService::cancel()` calls it. Reserves freed after cancellation are refunded automatically. Rows end in `refunded` once nothing is reserved. |
+| 3 | A job cancelled after the creator submitted a receipt kept its reserve but could never be paid or released. | The brand settles it: **approve** repays immediately (no content needed), **reject** frees the reserve. Corrections are refused because the creator can't resubmit. The brand UI and "Receipts" filter include these jobs. |
+| 4 | Pitch approvals on "either" offers always fell back to brand-ships. | New `campaign_applications.product_method`. The apply form shows the method picker (new `FulfillmentMethodPicker`, shared with `ProductOfferCard`), and the brand sees the choice. `createApprovedForPitch()` uses it. |
+| 5 | No reimbursement tests. | `tests/Feature/Product/ProductReimbursementTest.php`: 12 tests (funding, reservation, exact-once payout, transfer accounting, retry keys, cancellation and refunds, Pitch method). |
+| 6 | Reimbursements were added to `creator_profiles.total_earned` (public profile, media kit, search, analytics). | Only content payouts increment `total_earned`. Reconcile command, dashboard, entries and creator analytics use `contentEarned`. The wallet still shows total paid out, with the split. |
+| 7 | Admin GMV counted reimbursements, lowering the take rate. | GMV excludes `product_reimbursement`. |
+| 8 | Brands could top up the fund on closed or cancelled campaigns. | Funding is only allowed for `draft`, `pending_escrow` and `active` campaigns, and the fund card hides top-up otherwise. |
+| 9 | Reimbursements could be held by the minimum payout threshold. | Reimbursements skip the threshold. |
+| — | Not enough funds on approval showed an error page; a double-clicked receipt approval could release the unused reserve twice. | `ProductAllocationException::insufficientFunds()` becomes a flash message. Receipt approval locks and re-checks the claim row. |
+
+Still open: if a campaign is cancelled while a job is still waiting for the creator to buy, its reserve is only refunded once that job is cancelled (after its deadline is missed).
+
 ## Codebase Changes Since This Spec Was Written
 
 Re-checked on 2026-12-11 against `staging` (`79b0a9a`). These change how slices 2–3 must be built:

@@ -67,7 +67,7 @@ final class CreatorEntryController extends Controller
             'summary' => [
                 'total_views' => (int) ($reach->views ?? 0),
                 'total_comments' => (int) ($reach->comments ?? 0),
-                'total_earned' => $walletSummary->totalEarned,
+                'total_earned' => $walletSummary->contentEarned,
                 'pending_earnings' => $walletSummary->pending,
             ],
             'invitations' => $this->pendingInvitations($creator),

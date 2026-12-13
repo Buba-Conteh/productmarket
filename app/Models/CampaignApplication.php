@@ -18,6 +18,7 @@ final class CampaignApplication extends Model
         'pitch',
         'proposed_rate',
         'variant_preference',
+        'product_method',
         'product_terms_accepted_at',
         'status',
     ];

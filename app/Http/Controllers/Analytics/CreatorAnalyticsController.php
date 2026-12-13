@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Analytics;
 
 use App\Http\Controllers\Controller;
 use App\Models\CreatorAnalytic;
+use App\Models\Payout;
 use App\Services\CreatorWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,8 @@ final class CreatorAnalyticsController extends Controller
             ->join('campaigns', 'campaigns.id', '=', 'payouts.campaign_id')
             ->where('payouts.creator_profile_id', $creator->id)
             ->where('payouts.status', 'paid')
+            // Product reimbursements repay purchases; they are not earnings.
+            ->where('payouts.payout_type', '!=', Payout::TYPE_PRODUCT_REIMBURSEMENT)
             ->groupBy('campaigns.id', 'campaigns.title')
             ->select('campaigns.title', DB::raw('SUM(payouts.net_amount) as total_earned'))
             ->orderByDesc('total_earned')
@@ -70,7 +73,7 @@ final class CreatorAnalyticsController extends Controller
                     ->join('entries', 'entries.id', '=', 'entry_platforms.entry_id')
                     ->where('entries.creator_profile_id', $creator->id)
                     ->sum('entry_platforms.verified_view_count'),
-                'total_earned' => (float) $walletSummary->totalEarned,
+                'total_earned' => (float) $walletSummary->contentEarned,
                 'pending_earnings' => (float) $walletSummary->pending,
                 'total_entries' => $creator->entries()->whereNotIn('status', ['draft'])->count(),
             ],

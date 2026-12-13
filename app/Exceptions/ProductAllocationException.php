@@ -18,6 +18,13 @@ final class ProductAllocationException extends RuntimeException
         return new self('All product units for this campaign are already allocated.');
     }
 
+    public static function insufficientFunds(string $cap): self
+    {
+        return new self(
+            'Not enough product reimbursement funds available. Add at least $'.$cap.' to the campaign reimbursement fund before approving this creator.',
+        );
+    }
+
     public static function alreadyShipped(): self
     {
         return new self('This creator already had a product shipped for this campaign, so a new unit cannot be reserved.');

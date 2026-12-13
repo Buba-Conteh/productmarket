@@ -212,7 +212,9 @@ final readonly class ProductFulfillmentService
                 }
             }
 
-            $method = $this->resolveChosenMethod($policy, $chosenMethod);
+            // Default to what the creator picked when applying (only asked on
+            // offers that allow either brand-shipping or buy & reimburse).
+            $method = $this->resolveChosenMethod($policy, $chosenMethod ?? $application->product_method);
             $terms = $policy->termsSnapshot($method);
             $fundingId = null;
             $reservedAmount = '0.00';
@@ -583,7 +585,8 @@ final readonly class ProductFulfillmentService
      * Brand approves an eligible USD reimbursement amount on the creator's
      * purchase receipt. Releases unused reserved allowance immediately if the
      * approved amount is below the cap, and queues the reimbursement payout if
-     * content has already been accepted.
+     * content has already been accepted — or straight away when settling a
+     * receipt on a job that was cancelled after the creator bought the product.
      */
     public function approvePurchaseClaim(
         ProductFulfillment $fulfillment,
@@ -592,7 +595,11 @@ final readonly class ProductFulfillmentService
         ?string $note = null,
     ): ProductPurchaseClaim {
         abort_unless($fulfillment->isPurchaseMethod(), 409, 'This arrangement does not have a purchase reimbursement.');
-        abort_unless($fulfillment->isApproved(), 409, 'This product arrangement is no longer active.');
+        abort_unless(
+            $fulfillment->isApproved() || $fulfillment->isCancelledWithClaim(),
+            409,
+            'This product arrangement is no longer active.',
+        );
 
         $claim = $fulfillment->claim;
         abort_unless($claim !== null, 422, 'The creator has not submitted a purchase receipt yet.');
@@ -616,6 +623,16 @@ final readonly class ProductFulfillmentService
         $reimbursementQueued = false;
 
         DB::transaction(function () use ($fulfillment, $claim, $brandUser, $amount, $note, &$reimbursementQueued): void {
+            // Lock and re-check so two concurrent approvals can't both release
+            // the unused reserve back to the fund.
+            $lockedClaim = ProductPurchaseClaim::whereKey($claim->id)->lockForUpdate()->first();
+            abort_if(
+                $lockedClaim === null || $lockedClaim->isApproved(),
+                409,
+                'This purchase receipt has already been approved.',
+            );
+            $fulfillment->refresh();
+
             $claim->update([
                 'status' => ProductPurchaseClaim::STATUS_APPROVED,
                 'approved_amount' => $amount,
@@ -662,6 +679,8 @@ final readonly class ProductFulfillmentService
         $claim = $fulfillment->claim;
         abort_unless($claim !== null, 422, 'The creator has not submitted a purchase receipt yet.');
         abort_if($claim->isApproved(), 409, 'This purchase receipt has already been approved.');
+        // A cancelled job can't be resubmitted, so it can only be approved or rejected.
+        abort_unless($fulfillment->isApproved(), 409, 'This job has ended — approve or reject the receipt instead.');
 
         DB::transaction(function () use ($fulfillment, $claim, $brandUser, $reason): void {
             $claim->update([
@@ -680,7 +699,10 @@ final readonly class ProductFulfillmentService
     }
 
     /**
-     * Brand rejects an ineligible receipt (creator can still submit a corrected receipt).
+     * Brand rejects an ineligible receipt. While the job is active the creator
+     * can still submit a corrected receipt, so the reserve is kept. On a job
+     * that was cancelled after purchase the rejection is final, so the reserve
+     * goes back to the brand's fund.
      */
     public function rejectPurchaseClaim(
         ProductFulfillment $fulfillment,
@@ -699,7 +721,19 @@ final readonly class ProductFulfillmentService
                 'reviewed_at' => now(),
             ]);
 
-            $this->log($fulfillment, $brandUser, 'expense_rejected', ['reason' => $reason]);
+            $releasedReserve = null;
+            if ($fulfillment->isCancelledWithClaim() && bccomp((string) $fulfillment->reserved_amount, '0.00', 2) > 0) {
+                $releasedReserve = (string) $fulfillment->reserved_amount;
+                if ($fulfillment->funding !== null) {
+                    $this->funding->releaseUnusedReservation($fulfillment->funding, $releasedReserve);
+                }
+                $fulfillment->update(['reserved_amount' => '0.00']);
+            }
+
+            $this->log($fulfillment, $brandUser, 'expense_rejected', array_filter([
+                'reason' => $reason,
+                'released_reserve' => $releasedReserve,
+            ]));
         });
 
         $this->notifyCreator($fulfillment, 'expense_rejected');
