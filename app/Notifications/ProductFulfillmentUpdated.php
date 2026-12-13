@@ -60,16 +60,27 @@ final class ProductFulfillmentUpdated extends Notification implements ShouldQueu
         $campaign = $this->campaignTitle();
         $creator = $this->fulfillment->creator?->display_name ?? 'A creator';
 
+        $isPurchase = $this->fulfillment->isPurchaseMethod();
+        $cap = $this->fulfillment->terms['max_reimbursement_amount'] ?? null;
+        $capText = $cap !== null ? ' (up to $'.number_format((float) $cap, 2).')' : '';
+
         return match ($this->event) {
             'requested' => "{$creator} requested {$product} for {$campaign}.",
             'address_confirmed' => "{$creator} confirmed a delivery address — {$product} is ready to ship.",
             'address_updated' => "{$creator} updated their delivery address for {$product}.",
             'received' => "{$creator} received {$product} and is now creating content.",
             'problem_reported' => "{$creator} reported a problem with {$product}.",
-            'approved' => "You're approved for {$product} on {$campaign}. Add your delivery address.",
+            'approved' => $isPurchase
+                ? "You're authorized to purchase {$product}{$capText} for {$campaign}. Upload your receipt after buying."
+                : "You're approved for {$product} on {$campaign}. Add your delivery address.",
             'rejected' => "Your request for {$product} on {$campaign} was not approved.",
             'shipped' => "{$product} for {$campaign} has shipped.",
             'tracking_updated' => "Tracking details for {$product} were updated.",
+            'receipt_submitted' => "{$creator} submitted a purchase receipt for {$product} on {$campaign}. Review and approve the expense.",
+            'expense_approved' => "Your purchase receipt for {$product} on {$campaign} was approved.",
+            'expense_corrections_requested' => "The brand requested corrections on your receipt for {$product} on {$campaign}.",
+            'expense_rejected' => "Your purchase receipt for {$product} on {$campaign} was rejected. Check the brand's note.",
+            'reimbursement_queued' => "Your product reimbursement for {$product} on {$campaign} has been queued for payout (0% platform fee).",
             'problem_resolved' => "The brand responded to the problem you reported with {$product}.",
             'content_accepted' => "The brand accepted your content for {$campaign}.",
             'content_auto_accepted' => $this->forBrand

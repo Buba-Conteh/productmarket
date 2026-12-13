@@ -6,30 +6,39 @@ import {
     Check,
     ExternalLink,
     Package,
+    Receipt,
     Tag,
     Truck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { CreatorProofPanel } from '@/components/creators/creator-proof-panel';
 import { FulfillmentStageBadge } from '@/components/products/fulfillment-stage-badge';
+import { ReimbursementFundCard } from '@/components/products/reimbursement-fund-card';
 import { EmptyState } from '@/components/shared/empty-state';
 import { FlashAlert } from '@/components/shared/flash-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { formatUsd } from '@/lib/format';
 import { formatShortDate } from '@/lib/product-fulfillment';
 import { cn } from '@/lib/utils';
-import type { CampaignProductPolicy, ProductFulfillment } from '@/types';
+import type {
+    CampaignProductPolicy,
+    ProductFulfillment,
+    ProductFundingSummary,
+} from '@/types';
 
 type Props = {
     campaign: { id: string; title: string; status: string };
     policy: CampaignProductPolicy | null;
+    fundingSummary?: ProductFundingSummary | null;
     fulfillments: ProductFulfillment[];
 };
 
 type FilterKey =
     | 'all'
     | 'to_review'
+    | 'receipts'
     | 'to_ship'
     | 'in_transit'
     | 'problems'
@@ -39,6 +48,13 @@ function matchesFilter(f: ProductFulfillment, filter: FilterKey): boolean {
     switch (filter) {
         case 'to_review':
             return f.status === 'requested';
+        case 'receipts':
+            return (
+                f.status === 'approved' &&
+                f.method === 'creator_purchases' &&
+                Boolean(f.claim) &&
+                f.claim?.status !== 'approved'
+            );
         case 'to_ship':
             return (
                 f.status === 'approved' && f.shipment_status === 'ready_to_ship'
@@ -57,10 +73,19 @@ function matchesFilter(f: ProductFulfillment, filter: FilterKey): boolean {
 export default function BrandProductIndex({
     campaign,
     policy,
+    fundingSummary = null,
     fulfillments,
 }: Props) {
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
     const [approvingId, setApprovingId] = useState<string | null>(null);
+
+    const supportsPurchase =
+        policy?.fulfillment_method === 'creator_purchases' ||
+        policy?.fulfillment_method === 'either';
+    const supportsShipping =
+        !policy ||
+        policy.fulfillment_method === 'brand_ships' ||
+        policy.fulfillment_method === 'either';
 
     const approved = fulfillments.filter((f) => f.status === 'approved');
     const unitCap = policy?.max_units ?? null;
@@ -73,22 +98,39 @@ export default function BrandProductIndex({
         { key: 'all', label: 'All', count: fulfillments.length },
         {
             key: 'to_review',
-            label: 'To review',
+            label: 'To approve',
             count: fulfillments.filter((f) => matchesFilter(f, 'to_review'))
                 .length,
         },
-        {
-            key: 'to_ship',
-            label: 'To ship',
-            count: fulfillments.filter((f) => matchesFilter(f, 'to_ship'))
-                .length,
-        },
-        {
-            key: 'in_transit',
-            label: 'In transit',
-            count: fulfillments.filter((f) => matchesFilter(f, 'in_transit'))
-                .length,
-        },
+        ...(supportsPurchase
+            ? [
+                  {
+                      key: 'receipts' as FilterKey,
+                      label: 'Receipts to review',
+                      count: fulfillments.filter((f) =>
+                          matchesFilter(f, 'receipts'),
+                      ).length,
+                  },
+              ]
+            : []),
+        ...(supportsShipping
+            ? [
+                  {
+                      key: 'to_ship' as FilterKey,
+                      label: 'To ship',
+                      count: fulfillments.filter((f) =>
+                          matchesFilter(f, 'to_ship'),
+                      ).length,
+                  },
+                  {
+                      key: 'in_transit' as FilterKey,
+                      label: 'In transit',
+                      count: fulfillments.filter((f) =>
+                          matchesFilter(f, 'in_transit'),
+                      ).length,
+                  },
+              ]
+            : []),
         {
             key: 'problems',
             label: 'Problems',
@@ -117,9 +159,15 @@ export default function BrandProductIndex({
         );
     }
 
+    const pageHeading = supportsPurchase
+        ? supportsShipping
+            ? 'Products & reimbursements'
+            : 'Purchase reimbursements'
+        : 'Product requests & shipments';
+
     return (
         <>
-            <Head title={`Product shipments — ${campaign.title}`} />
+            <Head title={`${pageHeading} — ${campaign.title}`} />
 
             <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
                 <FlashAlert />
@@ -139,7 +187,7 @@ export default function BrandProductIndex({
                             </Link>
                         </Button>
                         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                            Product requests &amp; shipments
+                            {pageHeading}
                         </h1>
                         <p className="text-sm text-muted-foreground">
                             {policy
@@ -168,10 +216,18 @@ export default function BrandProductIndex({
                     )}
                 </div>
 
+                {/* Reimbursement funding pool card */}
+                {fundingSummary && (
+                    <ReimbursementFundCard
+                        campaignId={campaign.id}
+                        summary={fundingSummary}
+                    />
+                )}
+
                 {/* Filter tabs */}
                 <div
                     role="tablist"
-                    aria-label="Shipment stage"
+                    aria-label="Fulfillment stage"
                     className="flex items-center gap-1 overflow-x-auto rounded-xl border bg-muted/50 p-1"
                 >
                     {tabs.map((tab) => {
@@ -195,7 +251,9 @@ export default function BrandProductIndex({
                                 <span
                                     className={cn(
                                         'rounded-full px-1.5 py-0.5 text-[11px] tabular-nums',
-                                        tab.key === 'problems' && tab.count > 0
+                                        (tab.key === 'problems' ||
+                                            tab.key === 'receipts') &&
+                                            tab.count > 0
                                             ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400'
                                             : 'bg-muted text-muted-foreground',
                                     )}
@@ -218,7 +276,7 @@ export default function BrandProductIndex({
                         }
                         description={
                             fulfillments.length === 0
-                                ? 'Creators who request a free sample from your campaign page will appear here with their profile and sample videos.'
+                                ? 'Creators who request the product from your campaign page will appear here with their profile and sample videos.'
                                 : 'Switch tabs above to view requests in other fulfillment stages.'
                         }
                     />
@@ -226,6 +284,12 @@ export default function BrandProductIndex({
                     <div className="space-y-4">
                         {visible.map((f) => {
                             const isPendingReview = f.status === 'requested';
+                            const isPurchase = f.method === 'creator_purchases';
+                            const receiptNeedsReview =
+                                isPurchase &&
+                                f.status === 'approved' &&
+                                f.claim &&
+                                f.claim.status !== 'approved';
 
                             return (
                                 <Card
@@ -239,6 +303,32 @@ export default function BrandProductIndex({
                                                 <FulfillmentStageBadge
                                                     fulfillment={f}
                                                 />
+                                                <Badge
+                                                    variant="secondary"
+                                                    className="gap-1 rounded-full text-xs"
+                                                >
+                                                    {isPurchase ? (
+                                                        <>
+                                                            <Receipt className="size-3 text-emerald-600" />
+                                                            Reimbursement
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Truck className="size-3 text-violet-600" />
+                                                            Brand ships
+                                                        </>
+                                                    )}
+                                                </Badge>
+                                                {f.claim && (
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="rounded-full text-xs tabular-nums"
+                                                    >
+                                                        {f.claim.approved_amount
+                                                            ? `Approved ${formatUsd(f.claim.approved_amount)}`
+                                                            : `Claimed ${formatUsd(f.claim.claimed_total)}`}
+                                                    </Badge>
+                                                )}
                                                 {f.variant_preference && (
                                                     <Badge
                                                         variant="outline"
@@ -280,7 +370,7 @@ export default function BrandProductIndex({
                                             </div>
                                         </div>
 
-                                        {/* Rich creator proof (full reel on pending requests, compact on shipped items) */}
+                                        {/* Rich creator proof (full reel on pending requests, compact on active items) */}
                                         {f.creator && (
                                             <CreatorProofPanel
                                                 creator={f.creator}
@@ -330,8 +420,12 @@ export default function BrandProductIndex({
                                                 {f.entry
                                                     ? `Entry submitted (${f.entry.status.replace('_', ' ')})`
                                                     : isPendingReview
-                                                      ? 'Approve to unlock creator delivery address'
-                                                      : 'Manage shipping, tracking, or content acceptance'}
+                                                      ? isPurchase
+                                                          ? `Approve to reserve up to ${formatUsd(f.terms.max_reimbursement_amount ?? 0)} and authorize purchase`
+                                                          : 'Approve to unlock creator delivery address'
+                                                      : isPurchase
+                                                        ? 'Review purchase receipt or accept content'
+                                                        : 'Manage shipping, tracking, or content acceptance'}
                                             </span>
                                             <div className="flex items-center gap-2">
                                                 {isPendingReview && (
@@ -348,7 +442,9 @@ export default function BrandProductIndex({
                                                         <Check className="size-3.5" />
                                                         {approvingId === f.id
                                                             ? 'Approving...'
-                                                            : 'Approve & allocate unit'}
+                                                            : isPurchase
+                                                              ? 'Authorize purchase'
+                                                              : 'Approve & allocate unit'}
                                                     </Button>
                                                 )}
                                                 <Button
@@ -364,11 +460,14 @@ export default function BrandProductIndex({
                                                     <Link
                                                         href={`/campaigns/${campaign.id}/products/${f.id}`}
                                                     >
-                                                        {f.shipment_status ===
-                                                            'ready_to_ship' &&
-                                                        f.status === 'approved'
-                                                            ? 'Enter tracking'
-                                                            : 'Open details'}
+                                                        {receiptNeedsReview
+                                                            ? 'Review receipt'
+                                                            : f.shipment_status ===
+                                                                    'ready_to_ship' &&
+                                                                f.status ===
+                                                                    'approved'
+                                                              ? 'Enter tracking'
+                                                              : 'Open details'}
                                                         <ArrowRight className="size-3.5" />
                                                     </Link>
                                                 </Button>

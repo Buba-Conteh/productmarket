@@ -11,6 +11,8 @@ type Props = {
     fulfillmentId: string;
     /** Deadline extension only applies once the product has arrived. */
     canExtend: boolean;
+    /** Re-shipping only applies to brand-shipped samples. */
+    canReship?: boolean;
 };
 
 /** Brand resolves a reported problem: re-ship, extend the deadline, or both explained. */
@@ -18,6 +20,7 @@ export function ProblemResolutionForm({
     campaignId,
     fulfillmentId,
     canExtend,
+    canReship = true,
 }: Props) {
     const { data, setData, post, processing, errors } = useForm({
         resolution: '',
@@ -54,20 +57,22 @@ export function ProblemResolutionForm({
                 )}
             </div>
 
-            <div className="flex items-start gap-2">
-                <Checkbox
-                    id="reship"
-                    checked={data.reship}
-                    onCheckedChange={(v) => setData('reship', v === true)}
-                />
-                <Label
-                    htmlFor="reship"
-                    className="text-sm leading-snug font-normal"
-                >
-                    Send a replacement (resets shipping and the content
-                    deadline)
-                </Label>
-            </div>
+            {canReship && (
+                <div className="flex items-start gap-2">
+                    <Checkbox
+                        id="reship"
+                        checked={data.reship}
+                        onCheckedChange={(v) => setData('reship', v === true)}
+                    />
+                    <Label
+                        htmlFor="reship"
+                        className="text-sm leading-snug font-normal"
+                    >
+                        Send a replacement (resets shipping and the content
+                        deadline)
+                    </Label>
+                </div>
+            )}
 
             {canExtend && !data.reship && (
                 <div className="space-y-1.5">

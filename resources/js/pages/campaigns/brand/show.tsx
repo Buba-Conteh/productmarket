@@ -180,7 +180,13 @@ export default function BrandCampaignShow({ campaign }: Props) {
                 <Button variant="outline" size="sm" asChild className="gap-1.5">
                     <Link href={`/campaigns/${campaign.id}/products`}>
                         <Package className="size-3.5" />
-                        Shipments
+                        {campaign.product_policy.fulfillment_method ===
+                        'creator_purchases'
+                            ? 'Reimbursements'
+                            : campaign.product_policy.fulfillment_method ===
+                                'either'
+                              ? 'Products'
+                              : 'Shipments'}
                     </Link>
                 </Button>
             )}

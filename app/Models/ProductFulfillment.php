@@ -41,6 +41,10 @@ final class ProductFulfillment extends Model
 
     public const SHIPMENT_SHIPPED = 'shipped';
 
+    public const SHIPMENT_AWAITING_PURCHASE = 'awaiting_purchase';
+
+    public const SHIPMENT_PURCHASED = 'purchased';
+
     public const SHIPMENT_RECEIVED = 'received';
 
     public const PROBLEM_TYPES = ['delayed', 'lost', 'damaged', 'wrong_item'];
@@ -49,6 +53,8 @@ final class ProductFulfillment extends Model
         'campaign_id',
         'creator_profile_id',
         'entry_id',
+        'product_funding_id',
+        'reserved_amount',
         'method',
         'status',
         'shipment_status',
@@ -72,6 +78,7 @@ final class ProductFulfillment extends Model
         'content_approved_at',
         'content_approved_by_user_id',
         'content_approved_submission_at',
+        'reimbursement_released_at',
         'ship_due_at',
         'delivery_due_at',
         'late_at',
@@ -84,6 +91,7 @@ final class ProductFulfillment extends Model
     protected function casts(): array
     {
         return [
+            'reserved_amount' => 'decimal:2',
             'ship_due_at' => 'datetime',
             'delivery_due_at' => 'datetime',
             'late_at' => 'datetime',
@@ -98,6 +106,7 @@ final class ProductFulfillment extends Model
             'problem_reported_at' => 'datetime',
             'content_approved_at' => 'datetime',
             'content_approved_submission_at' => 'datetime',
+            'reimbursement_released_at' => 'datetime',
         ];
     }
 
@@ -116,6 +125,16 @@ final class ProductFulfillment extends Model
         return $this->belongsTo(Entry::class);
     }
 
+    public function funding(): BelongsTo
+    {
+        return $this->belongsTo(ProductFunding::class, 'product_funding_id');
+    }
+
+    public function claim(): HasOne
+    {
+        return $this->hasOne(ProductPurchaseClaim::class);
+    }
+
     public function address(): HasOne
     {
         return $this->hasOne(ProductShippingAddress::class);
@@ -124,6 +143,16 @@ final class ProductFulfillment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(ProductFulfillmentEvent::class)->orderBy('created_at');
+    }
+
+    public function isPurchaseMethod(): bool
+    {
+        return $this->method === CampaignProductPolicy::METHOD_CREATOR_PURCHASES;
+    }
+
+    public function isBrandShipMethod(): bool
+    {
+        return $this->method === CampaignProductPolicy::METHOD_BRAND_SHIPS;
     }
 
     public function isApproved(): bool
@@ -144,6 +173,18 @@ final class ProductFulfillment extends Model
     public function isLate(): bool
     {
         return $this->late_at !== null;
+    }
+
+    /**
+     * True when both brand expense approval and brand content approval exist
+     * for a creator-purchased product arrangement.
+     */
+    public function isReimbursementEligible(): bool
+    {
+        return $this->isPurchaseMethod()
+            && $this->isApproved()
+            && $this->content_approved_at !== null
+            && ($this->claim?->isApproved() ?? false);
     }
 
     /** Hired and holding the product — the creator may make and submit content. */

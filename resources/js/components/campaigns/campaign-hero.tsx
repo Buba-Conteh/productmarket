@@ -90,7 +90,13 @@ export function CampaignHero({
                             {campaignTypeLabel(campaign.type)}
                         </Badge>
                         {isEscrowFunded(campaign) && <EscrowFundedBadge />}
-                        {campaign.product_policy && <FreeProductBadge />}
+                        {campaign.product_policy && (
+                            <FreeProductBadge
+                                method={
+                                    campaign.product_policy.fulfillment_method
+                                }
+                            />
+                        )}
                         {campaign.ad_usage_rights && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2.5 py-0.5 text-xs font-medium text-white shadow backdrop-blur-sm">
                                 Ad usage rights

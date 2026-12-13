@@ -1,6 +1,15 @@
-import { CalendarClock, ExternalLink, Globe, Tag } from 'lucide-react';
+import {
+    CalendarClock,
+    ExternalLink,
+    Globe,
+    Receipt,
+    Store,
+    Tag,
+    Truck,
+} from 'lucide-react';
 import { COUNTRIES } from '@/lib/countries';
 import { formatUsd } from '@/lib/format';
+import type { FulfillmentMethod } from '@/types';
 
 type Props = {
     productName: string;
@@ -9,6 +18,11 @@ type Props = {
     variantNotes: string | null;
     contentDays: number;
     eligibleCountries?: string[] | null;
+    method?: FulfillmentMethod;
+    maxReimbursementAmount?: string | null;
+    taxAllowancePct?: string | null;
+    coversDeliveryCost?: boolean;
+    purchaseChannels?: string | null;
 };
 
 function countryNames(codes: string[]): string {
@@ -25,17 +39,64 @@ export function ProductTermsList({
     variantNotes,
     contentDays,
     eligibleCountries,
+    method,
+    maxReimbursementAmount,
+    taxAllowancePct,
+    coversDeliveryCost,
+    purchaseChannels,
 }: Props) {
+    const showsPurchase = method === 'creator_purchases' || method === 'either';
+
     return (
-        <div className="space-y-2 text-sm">
+        <div className="space-y-2.5 text-sm">
             <div>
                 <p className="font-medium">{productName}</p>
                 {productValue && Number(productValue) > 0 && (
                     <p className="text-xs text-muted-foreground">
-                        Worth {formatUsd(productValue)} — yours to keep
+                        Retail value {formatUsd(productValue)} — yours to keep
                     </p>
                 )}
             </div>
+
+            {showsPurchase && maxReimbursementAmount && (
+                <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs">
+                    <p className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                        <Receipt className="size-3.5 shrink-0" />
+                        Reimbursed up to {formatUsd(maxReimbursementAmount)} USD
+                        <span className="font-normal text-muted-foreground">
+                            (0% platform fee)
+                        </span>
+                    </p>
+                    <p className="mt-0.5 text-muted-foreground">
+                        Covers product + actual sales tax
+                        {coversDeliveryCost ? ' + delivery cost' : ''} up to the
+                        cap
+                        {taxAllowancePct && Number(taxAllowancePct) > 0
+                            ? ` (includes ~${Number(taxAllowancePct)}% tax allowance)`
+                            : ''}
+                        .
+                    </p>
+                </div>
+            )}
+
+            {showsPurchase && purchaseChannels && (
+                <p className="flex items-start gap-2 text-muted-foreground">
+                    <Store className="mt-0.5 size-3.5 shrink-0" />
+                    <span>
+                        <span className="font-medium text-foreground">
+                            Where to buy:
+                        </span>{' '}
+                        {purchaseChannels}
+                    </span>
+                </p>
+            )}
+
+            {method === 'brand_ships' && (
+                <p className="flex items-start gap-2 text-muted-foreground">
+                    <Truck className="mt-0.5 size-3.5 shrink-0" />
+                    Shipped directly by the brand
+                </p>
+            )}
 
             {variantNotes && (
                 <p className="flex items-start gap-2 text-muted-foreground">
@@ -48,8 +109,8 @@ export function ProductTermsList({
                 <p className="flex items-start gap-2 text-muted-foreground">
                     <Globe className="mt-0.5 size-3.5 shrink-0" />
                     {eligibleCountries && eligibleCountries.length > 0
-                        ? `Ships to ${countryNames(eligibleCountries)}`
-                        : 'Ships anywhere'}
+                        ? `Available in ${countryNames(eligibleCountries)}`
+                        : 'Available anywhere'}
                 </p>
             )}
 

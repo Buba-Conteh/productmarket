@@ -9,17 +9,21 @@ use App\Http\Requests\Product\CancelProductRequest;
 use App\Http\Requests\Product\ReportProblemRequest;
 use App\Http\Requests\Product\RequestProductRequest;
 use App\Http\Requests\Product\SaveShippingAddressRequest;
+use App\Http\Requests\Product\StorePurchaseClaimRequest;
 use App\Http\Resources\ProductFulfillmentResource;
 use App\Models\Campaign;
 use App\Models\ProductFulfillment;
 use App\Services\ProductFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Creator side of brand-shipped products: request, address, receipt, problems.
+ * Creator side of physical product fulfillment: request, private address,
+ * purchase receipt upload, delivery confirmation, and problem reporting.
  * The workspace stays reachable after the campaign closes or is cancelled.
  */
 final class CreatorProductFulfillmentController extends Controller
@@ -35,6 +39,7 @@ final class CreatorProductFulfillmentController extends Controller
             $campaign,
             $request->validated('note'),
             $request->validated('variant_preference'),
+            $request->validated('method'),
         );
 
         return redirect()
@@ -46,7 +51,13 @@ final class CreatorProductFulfillmentController extends Controller
     {
         $this->authorizeCreator($request, $fulfillment);
 
-        $fulfillment->load(['campaign.brand:id,company_name,logo', 'entry', 'address', 'events.actor:id,name']);
+        $fulfillment->load([
+            'campaign.brand:id,company_name,logo',
+            'entry',
+            'address',
+            'claim.payout:id,product_claim_id,status,net_amount,paid_at',
+            'events.actor:id,name',
+        ]);
         $policy = $fulfillment->campaign->productPolicy;
 
         return Inertia::render('products/creator/show', [
@@ -72,13 +83,41 @@ final class CreatorProductFulfillmentController extends Controller
         return back()->with('success', 'Delivery address saved.');
     }
 
+    public function storeClaim(StorePurchaseClaimRequest $request, ProductFulfillment $fulfillment): RedirectResponse
+    {
+        $this->authorizeCreator($request, $fulfillment);
+
+        $this->service->submitPurchaseClaim(
+            $fulfillment,
+            $request->user(),
+            $request->validated(),
+            $request->file('receipt'),
+        );
+
+        return back()->with('success', 'Purchase receipt submitted for brand review.');
+    }
+
+    public function downloadReceipt(Request $request, ProductFulfillment $fulfillment): StreamedResponse
+    {
+        $this->authorizeCreator($request, $fulfillment);
+
+        $claim = $fulfillment->claim;
+        abort_unless(
+            $claim !== null && Storage::disk('local')->exists($claim->receipt_path),
+            404,
+            'Receipt file not found.',
+        );
+
+        return Storage::disk('local')->response($claim->receipt_path, $claim->receipt_original_name);
+    }
+
     public function confirmReceipt(Request $request, ProductFulfillment $fulfillment): RedirectResponse
     {
         $this->authorizeCreator($request, $fulfillment);
 
         $this->service->confirmReceipt($fulfillment, $request->user());
 
-        return back()->with('success', 'Receipt confirmed — your content deadline has started.');
+        return back()->with('success', 'Product possession confirmed — your content deadline has started.');
     }
 
     public function reportProblem(ReportProblemRequest $request, ProductFulfillment $fulfillment): RedirectResponse

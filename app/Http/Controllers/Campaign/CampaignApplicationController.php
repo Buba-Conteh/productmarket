@@ -147,7 +147,7 @@ final class CampaignApplicationController extends Controller
         $this->authorizeBrandAction($request, $campaign, $application);
 
         if ($campaign->productPolicy !== null && $application->creator !== null) {
-            $fulfillments->createApprovedForPitch(
+            $fulfillment = $fulfillments->createApprovedForPitch(
                 $application->creator,
                 $campaign,
                 $request->user(),
@@ -158,7 +158,11 @@ final class CampaignApplicationController extends Controller
             $application->update(['status' => 'approved']);
             $this->notifyCreator($application);
 
-            return back()->with('success', 'Application approved & product slot reserved. The creator can now enter their delivery address.');
+            $message = $fulfillment->isPurchaseMethod()
+                ? 'Application approved & purchase reimbursement reserved. The creator can now buy the product and upload their receipt.'
+                : 'Application approved & product slot reserved. The creator can now enter their delivery address.';
+
+            return back()->with('success', $message);
         }
 
         $application->update(['status' => 'approved']);

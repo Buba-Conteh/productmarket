@@ -311,7 +311,13 @@ export default function BrandCampaignIndex({
                                                             )}
                                                         </Badge>
                                                         {campaign.product_policy && (
-                                                            <FreeProductBadge />
+                                                            <FreeProductBadge
+                                                                method={
+                                                                    campaign
+                                                                        .product_policy
+                                                                        .fulfillment_method
+                                                                }
+                                                            />
                                                         )}
                                                     </div>
                                                     <span

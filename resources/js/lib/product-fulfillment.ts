@@ -21,6 +21,11 @@ const EVENT_LABELS: Record<string, string> = {
     address_updated: 'Delivery address updated',
     shipped: 'Product shipped',
     tracking_updated: 'Tracking updated',
+    receipt_submitted: 'Purchase receipt submitted',
+    expense_approved: 'Expense approved',
+    expense_corrections_requested: 'Receipt corrections requested',
+    expense_rejected: 'Purchase receipt rejected',
+    reimbursement_queued: 'Reimbursement queued for payout',
     received: 'Product received',
     problem_reported: 'Problem reported',
     problem_resolved: 'Problem resolved',
@@ -68,7 +73,11 @@ export function fulfillmentStage(
         | 'content_approved_at'
         | 'entry'
         | 'late_reason'
-    >,
+    > & {
+        method?: ProductFulfillment['method'];
+        claim?: ProductFulfillment['claim'];
+        reimbursement_released_at?: string | null;
+    },
 ): { label: string; tone: FulfillmentTone } {
     if (f.status === 'requested') {
         return { label: 'Awaiting approval', tone: 'waiting' };
@@ -86,7 +95,17 @@ export function fulfillmentStage(
         return { label: 'Expired', tone: 'neutral' };
     }
 
-    if (f.content_approved_at) {
+    if (f.method === 'creator_purchases') {
+        if (f.reimbursement_released_at || f.claim?.payout) {
+            return f.claim?.payout?.status === 'paid'
+                ? { label: 'Reimbursed', tone: 'done' }
+                : { label: 'Reimbursement queued', tone: 'done' };
+        }
+
+        if (f.content_approved_at) {
+            return { label: 'Awaiting receipt approval', tone: 'waiting' };
+        }
+    } else if (f.content_approved_at) {
         return { label: 'Content accepted', tone: 'done' };
     }
 
@@ -98,6 +117,14 @@ export function fulfillmentStage(
         return { label: LATE_STAGE_LABELS[f.late_reason], tone: 'problem' };
     }
 
+    if (f.claim?.status === 'corrections_requested') {
+        return { label: 'Receipt needs fixes', tone: 'problem' };
+    }
+
+    if (f.claim?.status === 'rejected') {
+        return { label: 'Receipt rejected', tone: 'problem' };
+    }
+
     switch (f.shipment_status) {
         case 'awaiting_address':
             return { label: 'Needs address', tone: 'waiting' };
@@ -105,6 +132,12 @@ export function fulfillmentStage(
             return { label: 'Ready to ship', tone: 'active' };
         case 'shipped':
             return { label: 'In transit', tone: 'active' };
+        case 'awaiting_purchase':
+            return { label: 'Ready to buy', tone: 'waiting' };
+        case 'purchased':
+            return f.claim?.status === 'approved'
+                ? { label: 'Receipt approved', tone: 'active' }
+                : { label: 'Receipt in review', tone: 'active' };
         case 'received':
             return f.entry?.submitted_at
                 ? { label: 'Content submitted', tone: 'active' }
@@ -133,11 +166,16 @@ export function daysUntil(value: string): number {
 
 export const EMPTY_PRODUCT_POLICY_FORM: ProductPolicyFormData = {
     enabled: false,
+    fulfillment_method: 'brand_ships',
     product_name: '',
     product_description: '',
     product_url: '',
     product_value: '',
+    max_reimbursement_amount: '',
+    tax_allowance_pct: '',
+    covers_delivery_cost: false,
     variant_notes: '',
+    purchase_channels: '',
     eligible_countries: [],
     max_units: '',
 };
@@ -151,11 +189,16 @@ export function productPolicyFormFrom(
 
     return {
         enabled: true,
+        fulfillment_method: policy.fulfillment_method ?? 'brand_ships',
         product_name: policy.product_name,
         product_description: policy.product_description ?? '',
         product_url: policy.product_url ?? '',
         product_value: policy.product_value ?? '',
+        max_reimbursement_amount: policy.max_reimbursement_amount ?? '',
+        tax_allowance_pct: policy.tax_allowance_pct ?? '',
+        covers_delivery_cost: Boolean(policy.covers_delivery_cost),
         variant_notes: policy.variant_notes ?? '',
+        purchase_channels: policy.purchase_channels ?? '',
         eligible_countries: policy.eligible_countries ?? [],
         max_units: policy.max_units ? String(policy.max_units) : '',
     };
@@ -172,12 +215,21 @@ export function appendProductPolicy(
         return;
     }
 
+    data.append('product_policy[fulfillment_method]', form.fulfillment_method);
+    data.append(
+        'product_policy[covers_delivery_cost]',
+        form.covers_delivery_cost ? '1' : '0',
+    );
+
     const scalars: (keyof ProductPolicyFormData)[] = [
         'product_name',
         'product_description',
         'product_url',
         'product_value',
+        'max_reimbursement_amount',
+        'tax_allowance_pct',
         'variant_notes',
+        'purchase_channels',
         'max_units',
     ];
 

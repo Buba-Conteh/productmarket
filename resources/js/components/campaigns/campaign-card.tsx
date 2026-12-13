@@ -196,7 +196,12 @@ export function CampaignCard({
                                         <EscrowFundedBadge />
                                     )}
                                     {campaign.product_policy && (
-                                        <FreeProductBadge />
+                                        <FreeProductBadge
+                                            method={
+                                                campaign.product_policy
+                                                    .fulfillment_method
+                                            }
+                                        />
                                     )}
                                 </div>
                                 <EntryStatusBadge

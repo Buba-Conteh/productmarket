@@ -10,6 +10,7 @@ use App\Models\CreatorProfile;
 use App\Models\Entry;
 use App\Models\Payout;
 use App\Models\PlatformSetting;
+use App\Models\ProductPurchaseClaim;
 use App\Models\Referral;
 use App\Models\User;
 use App\Notifications\PayoutFailureAlert;
@@ -128,10 +129,66 @@ final readonly class PayoutService
     }
 
     /**
+     * Create a zero-commission product purchase reimbursement payout linked to
+     * a verified ProductPurchaseClaim and its dedicated ProductFunding source.
+     *
+     * Never transfers entry video rights (reimbursement is not content payment),
+     * is strictly idempotent via the unique `product_claim_id` constraint, and
+     * dispatches the Stripe Connect transfer only after the transaction commits.
+     */
+    public function createProductReimbursementPayout(ProductPurchaseClaim $claim): Payout
+    {
+        $claim->loadMissing('fulfillment.creator');
+        $fulfillment = $claim->fulfillment;
+        $amount = number_format((float) $claim->approved_amount, 2, '.', '');
+
+        abort_unless(
+            $claim->isApproved() && bccomp($amount, '0.00', 2) > 0,
+            422,
+            'Purchase claim must be approved before releasing reimbursement.',
+        );
+
+        return DB::transaction(function () use ($claim, $fulfillment, $amount): Payout {
+            $existing = Payout::where('product_claim_id', $claim->id)->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            $payout = Payout::create([
+                'creator_profile_id' => $fulfillment->creator_profile_id,
+                'campaign_id' => $fulfillment->campaign_id,
+                'entry_id' => $fulfillment->entry_id,
+                'product_claim_id' => $claim->id,
+                'product_funding_id' => $fulfillment->product_funding_id,
+                'gross_amount' => $amount,
+                'platform_fee' => '0.00',
+                'net_amount' => $amount,
+                'payout_type' => Payout::TYPE_PRODUCT_REIMBURSEMENT,
+                'status' => 'pending',
+                'retry_count' => 0,
+            ]);
+
+            $fulfillment->creator()->increment('pending_earnings', (float) $amount);
+
+            if ($fulfillment->reimbursement_released_at === null) {
+                $fulfillment->update(['reimbursement_released_at' => now()]);
+            }
+
+            DB::afterCommit(static function () use ($payout): void {
+                ProcessPayoutJob::dispatch($payout->id);
+            });
+
+            return $payout;
+        });
+    }
+
+    /**
      * Execute a Stripe Connect transfer for a pending payout.
      *
      * On success: marks payout as paid, moves amount from pending_earnings → total_earned
-     * on the creator profile, and increments total_released on the escrow transaction.
+     * on the creator profile, and debits either product_fundings (for product
+     * reimbursements) or ordinary campaign escrow (for content payouts).
      *
      * On failure: marks payout as failed and records the reason. Does not throw —
      * callers should check payout->status after calling this method.
@@ -171,18 +228,22 @@ final readonly class PayoutService
 
         try {
             // Referral bonuses have no campaign or entry, so those keys are dropped.
-            $transfer = $this->stripe->transfers->create(array_filter([
-                'amount' => $this->toStripeAmounts($payout->net_amount),
-                'currency' => 'usd',
-                'destination' => $creator->stripe_connect_id,
-                'transfer_group' => $payout->campaign_id,
-                'metadata' => array_filter([
-                    'payout_id' => $payout->id,
-                    'entry_id' => $payout->entry_id,
-                    'referral_id' => $payout->referral_id,
-                    'payout_type' => $payout->payout_type,
+            $transfer = $this->stripe->transfers->create(
+                array_filter([
+                    'amount' => $this->toStripeAmounts($payout->net_amount),
+                    'currency' => 'usd',
+                    'destination' => $creator->stripe_connect_id,
+                    'transfer_group' => $payout->campaign_id,
+                    'metadata' => array_filter([
+                        'payout_id' => $payout->id,
+                        'entry_id' => $payout->entry_id,
+                        'referral_id' => $payout->referral_id,
+                        'product_claim_id' => $payout->product_claim_id,
+                        'payout_type' => $payout->payout_type,
+                    ]),
                 ]),
-            ]));
+                ['idempotency_key' => 'payout_transfer_'.$payout->id],
+            );
         } catch (ApiErrorException $e) {
             Log::error('Stripe transfer failed', [
                 'payout_id' => $payout->id,
@@ -206,6 +267,27 @@ final readonly class PayoutService
             $net = (float) $payout->net_amount;
             $creator->decrement('pending_earnings', $net);
             $creator->increment('total_earned', $net);
+
+            // Product reimbursements are funded by product_fundings, NEVER ordinary campaign escrow.
+            if ($payout->payout_type === Payout::TYPE_PRODUCT_REIMBURSEMENT) {
+                $claim = $payout->productClaim()->with('fulfillment')->first();
+                $fulfillment = $claim?->fulfillment;
+                $reservedToClear = $fulfillment ? (string) $fulfillment->reserved_amount : (string) $payout->gross_amount;
+
+                if ($payout->productFunding !== null) {
+                    app(ProductFundingService::class)->markReleased(
+                        $payout->productFunding,
+                        (string) $payout->gross_amount,
+                        $reservedToClear,
+                    );
+                }
+
+                if ($fulfillment !== null && bccomp((string) $fulfillment->reserved_amount, '0.00', 2) > 0) {
+                    $fulfillment->update(['reserved_amount' => '0.00']);
+                }
+
+                return;
+            }
 
             // Track how much escrow has been released for this campaign.
             // Referral bonuses are platform-funded and never touch escrow.

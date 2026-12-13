@@ -136,4 +136,9 @@ final class Campaign extends Model
     {
         return $this->hasMany(ProductFulfillment::class);
     }
+
+    public function productFundings(): HasMany
+    {
+        return $this->hasMany(ProductFunding::class);
+    }
 }
