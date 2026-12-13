@@ -537,18 +537,19 @@ final class CampaignService
             $search = '%'.$filters['search'].'%';
             $query->where(function ($q) use ($search) {
                 $q->whereLike('title', $search)
-                    ->orWhereLike('brief', $search);
+                    ->orWhereLike('brief', $search)
+                    ->orWhereHas('brand', fn ($brand) => $brand->whereLike('company_name', $search));
             });
         }
 
         $sortBy = $filters['sort'] ?? 'latest';
         match ($sortBy) {
-            'deadline' => $query->orderBy('deadline', 'asc'),
+            'deadline' => $query->orderByRaw('deadline IS NULL, deadline ASC'),
             'popular' => $query->orderBy('entries_count', 'desc'),
             default => $query->latest(),
         };
 
-        return $query->paginate($perPage);
+        return $query->paginate($perPage)->withQueryString();
     }
 
     /**
