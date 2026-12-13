@@ -466,3 +466,104 @@ it('closes a contest at its deadline without choosing a winner, leaving the pick
     ResolveContestDeadlineJob::dispatchSync($campaign->id);
     expect(Payout::count())->toBe(1);
 });
+
+// ── Prizes, notices and entry checks ─────────────────────────────────────
+
+it('refunds an unused runner-up prize to the brand when the contest completes', function () {
+    $brand = Flow::brand();
+    $stripe = Flow::useRealEscrow($brand, 'pi_test_contest');
+    $campaign = Flow::launch($brand, 'contest'); // $1,000 + $250 runner-up
+
+    // Only one entry, so nobody can take the runner-up prize.
+    Flow::selectWinner($brand, Flow::submitEntry(Flow::creator(), $campaign));
+
+    $escrow = $campaign->escrowTransaction()->first();
+    $refunds = $stripe->callsTo('/v1/refunds', 'POST');
+    expect($escrow->total_released)->toBe('1000.00')
+        ->and($escrow->total_refunded)->toBe('250.00')
+        ->and($escrow->status)->toBe('fully_released')
+        ->and($escrow->stripe_refund_id)->toStartWith('re_fake_')
+        ->and($refunds)->toHaveCount(1)
+        ->and($refunds[0]['params']['payment_intent'])->toBe('pi_test_contest')
+        ->and($refunds[0]['params']['amount'])->toBe(25000);
+});
+
+it('tells the winner by email what they won, before and after the platform fee', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest');
+    $creator = Flow::creator();
+    $entry = Flow::submitEntry($creator, $campaign);
+    Flow::selectWinner($brand, $entry);
+
+    $mail = (new EntryWon($entry->fresh()))->toMail($creator->user);
+
+    expect($mail->introLines)->toContain('Your prize of $1,000.00 ($850.00 after the platform fee) will be transferred to your account.');
+});
+
+it('takes entries only on the platforms and content types the campaign asks for', function () {
+    $campaign = Flow::launch(Flow::brand(), 'contest'); // TikTok + Instagram, GRWM
+    $creator = Flow::creator();
+    $store = fn (array $overrides) => $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign, $overrides));
+
+    $store(['platform_ids' => [Flow::platform('youtube')->id]])
+        ->assertSessionHasErrors(['platform_ids' => 'Choose only platforms this campaign accepts.']);
+    $store(['platform_ids' => [Flow::platform('tiktok')->id, Flow::platform('youtube')->id]])
+        ->assertSessionHasErrors('platform_ids');
+    $store(['content_type_id' => Flow::contentType('unboxing')->id])
+        ->assertSessionHasErrors(['content_type_id' => 'Choose a content type this campaign accepts.']);
+    expect(Entry::count())->toBe(0);
+
+    $entry = Flow::submitEntry($creator, $campaign, ['platform_ids' => [Flow::platform('instagram')->id]]);
+    expect($entry->platforms()->pluck('slug')->all())->toBe(['instagram'])
+        ->and($entry->contentType->slug)->toBe('grwm');
+});
+
+it('keeps the brand’s edit request open while the creator only saves a draft', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest');
+    $creator = Flow::creator();
+    $entry = Flow::submitEntry($creator, $campaign);
+    $this->actingAs($brand)
+        ->post(route('entries.brand.request-edit', [$campaign, $entry]), ['notes' => 'Show the label'])
+        ->assertSessionHas('success');
+
+    $this->actingAs($creator->user)
+        ->post(route('entries.creator.resubmit', $campaign), Flow::entryPayload($campaign, ['save_draft' => '1']))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Draft saved.');
+
+    expect($entry->editRequests()->sole()->status)->toBe('pending')
+        ->and($entry->fresh()->status)->toBe('draft');
+
+    // Submitting from the wizard (which posts the entry form) answers it.
+    $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign, ['video' => null]))
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('entries.creator.show', $entry));
+
+    $editRequest = $entry->editRequests()->sole();
+    expect($editRequest->status)->toBe('addressed')
+        ->and($editRequest->addressed_at)->not->toBeNull()
+        ->and($entry->fresh()->status)->toBe('pending_review');
+    $this->actingAs($brand)->get(route('entries.brand.index', $campaign))
+        ->assertInertia(fn (Assert $page) => $page->has('entries.data', 1));
+});
+
+it('stores no upload when a submission is refused', function () {
+    $campaign = Flow::launch(Flow::brand(), 'contest', ['max_creators' => 1]);
+    $creator = Flow::creator();
+    $videos = fn () => Storage::disk('public')->allFiles('entries/videos');
+
+    Flow::expectAbort(422, 'You must acknowledge all requirements before submitting.', fn () => $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign, ['requirements_acknowledged' => '0'])));
+    expect($videos())->toBeEmpty();
+
+    Flow::submitEntry(Flow::creator('First In'), $campaign); // takes the only place
+
+    Flow::expectAbort(403, 'This campaign has reached its maximum number of creators.', fn () => $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign)));
+
+    expect(Entry::count())->toBe(1)
+        ->and($videos())->toHaveCount(1);
+});

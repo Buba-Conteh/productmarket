@@ -19,6 +19,7 @@ import { useRef, useState } from 'react';
 import { AdUsageRightsToggle } from '@/components/campaigns/ad-usage-rights-toggle';
 import { CampaignConfirmDialog } from '@/components/campaigns/campaign-confirm-dialog';
 import { CampaignLivePreview } from '@/components/campaigns/campaign-live-preview';
+import InputError from '@/components/input-error';
 import { ProductFulfillmentSettings } from '@/components/products/product-fulfillment-settings';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -627,6 +628,9 @@ export default function EditCampaign({
                                                     e.target.value,
                                                 )
                                             }
+                                        />
+                                        <InputError
+                                            message={errors.initial_fee}
                                         />
                                     </div>
                                     <div className="space-y-2">

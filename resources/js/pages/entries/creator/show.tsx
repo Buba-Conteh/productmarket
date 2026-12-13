@@ -15,6 +15,7 @@ import {
 import { useState } from 'react';
 import { EntryStatusBadge } from '@/components/entries/entry-status-badge';
 import { TikTokPostingCard } from '@/components/entries/tiktok/tiktok-posting-card';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -60,6 +61,7 @@ export default function CreatorEntryShow({ entry }: Props) {
     const { props } = usePage();
     const flash = (props as { flash?: { success?: string; error?: string } })
         .flash;
+    const errors = (props as { errors?: Record<string, string> }).errors ?? {};
 
     const [platformUrls, setPlatformUrls] = useState<Record<string, string>>(
         {},
@@ -431,6 +433,9 @@ export default function CreatorEntryShow({ entry }: Props) {
                                                 />
                                             </div>
                                         ))}
+                                        <InputError
+                                            message={errors.platform_urls}
+                                        />
                                         <Button
                                             onClick={markLive}
                                             disabled={marking}

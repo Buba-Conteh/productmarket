@@ -269,3 +269,151 @@ it('rejects a pitch or sends it back for a better offer', function () {
     Flow::markLive($ben, $benEntry);
     expect(Payout::sole()->gross_amount)->toBe('250.00');
 });
+
+// ── Paying a pitch exactly once, from money held in escrow ───────────────
+
+it('pays a pitch exactly once: confirming the post after posting paid it is refused', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch');
+    $creator = Flow::creator();
+    $entry = Flow::placeBid($brand, $creator, $campaign, '300');
+    Flow::acceptBid($brand, $entry);
+    Flow::markLive($creator, $entry);
+
+    Flow::expectAbort(403, 'This deal has already been paid.', fn () => $this->actingAs($brand)
+        ->post(route('entries.brand.confirm-live', [$campaign, $entry])));
+
+    expect(Payout::sole()->status)->toBe('paid')
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(1)
+        ->and($creator->fresh()->total_earned)->toBe('255.00')
+        ->and($campaign->escrowTransaction()->first()->total_released)->toBe('300.00');
+
+    // The brand's page gets the payment, so it hides "Confirm post & pay".
+    $this->actingAs($brand)->get(route('entries.brand.show', [$campaign, $entry]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('entry.payouts', 1)
+            ->where('entry.payouts.0.payout_type', 'pitch_payment'));
+});
+
+it('lets the brand pay a live pitch that has no payment yet, once', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch');
+    $creator = Flow::creator();
+    $entry = Flow::placeBid($brand, $creator, $campaign, '300');
+    Flow::acceptBid($brand, $entry);
+    // Went live before posting paid automatically.
+    $entry->update(['status' => 'live', 'live_at' => now()]);
+    $confirm = fn () => $this->actingAs($brand)->post(route('entries.brand.confirm-live', [$campaign, $entry]));
+
+    $confirm()->assertSessionHas('success', 'Post confirmed. Payout has been queued.');
+    Flow::expectAbort(403, 'This deal has already been paid.', $confirm);
+
+    expect(Payout::sole()->gross_amount)->toBe('300.00')
+        ->and(Payout::sole()->status)->toBe('paid')
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(1);
+});
+
+it('needs the link to the live post before a pitch is marked live and paid', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch');
+    $creator = Flow::creator();
+    $entry = Flow::placeBid($brand, $creator, $campaign, '300');
+    Flow::acceptBid($brand, $entry);
+    $tiktok = Flow::platform('tiktok')->id;
+
+    foreach ([[], ['platform_urls' => [$tiktok => '']]] as $noLink) {
+        $this->actingAs($creator->user)
+            ->post(route('entries.creator.live', $entry), $noLink)
+            ->assertSessionHasErrors(['platform_urls' => 'Add the link to your live post before marking it as live.']);
+    }
+
+    expect($entry->fresh()->status)->toBe('approved')
+        ->and(Payout::count())->toBe(0);
+
+    Flow::markLive($creator, $entry);
+
+    expect($entry->fresh()->status)->toBe('live')
+        ->and($entry->platforms()->first()->pivot->posted_url)->toBe(Flow::TIKTOK_URL)
+        ->and(Payout::sole()->status)->toBe('paid');
+});
+
+it('keeps an accepted bid in escrow when the campaign is cancelled, so the creator is still paid for posting', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch');
+    $creator = Flow::creator();
+    $entry = Flow::placeBid($brand, $creator, $campaign, '300');
+    Flow::acceptBid($brand, $entry);
+    $waiting = Flow::placeBid($brand, Flow::creator('Still Waiting'), $campaign, '200');
+
+    Flow::cancel($brand, $campaign);
+
+    // Only the accepted $300 stays back; the bid not yet accepted never can be.
+    $escrow = $campaign->escrowTransaction()->first();
+    expect($escrow->status)->toBe('refunded')
+        ->and($escrow->total_refunded)->toBe('700.00');
+    Flow::expectAbort(403, 'This campaign is no longer running.', fn () => $this->actingAs($brand)
+        ->post(route('entries.brand.approve-pitch', [$campaign, $waiting])));
+
+    Flow::markLive($creator, $entry);
+
+    $escrow->refresh();
+    expect(Payout::sole()->entry_id)->toBe($entry->id)
+        ->and(Payout::sole()->status)->toBe('paid')
+        ->and($escrow->status)->toBe('refunded')
+        ->and($escrow->total_released)->toBe('300.00')
+        ->and(bcadd($escrow->total_released, $escrow->total_refunded, 2))->toBe($escrow->total_held);
+});
+
+it('refuses to pay a deal whose escrow was already refunded in full', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch');
+    $creator = Flow::creator();
+    $entry = Flow::placeBid($brand, $creator, $campaign, '300');
+    Flow::acceptBid($brand, $entry);
+    Flow::cancel($brand, $campaign);
+    // Cancellations made before accepted bids were kept back refunded everything.
+    $campaign->escrowTransaction()->first()->update(['total_refunded' => '1000.00']);
+
+    Flow::expectAbort(403, 'This campaign was cancelled and its budget refunded, so this deal can no longer be paid.', fn () => $this->actingAs($creator->user)
+        ->post(route('entries.creator.live', $entry), ['platform_urls' => [Flow::platform('tiktok')->id => Flow::TIKTOK_URL]]));
+
+    expect($entry->fresh()->status)->toBe('approved')
+        ->and(Payout::count())->toBe(0)
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toBeEmpty();
+});
+
+it('keeps bids inside the brand’s bid range and accepted bids inside the budget cap', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'pitch'); // bids $100–$500, budget cap $1,000
+    $creator = Flow::creator();
+    Flow::approveApplication($brand, Flow::apply($creator, $campaign));
+    $bid = fn (string $amount) => $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign, ['proposed_bid' => $amount]));
+
+    $bid('5000')->assertSessionHasErrors(['proposed_bid' => "Your bid can't be more than \$500.00, the campaign's maximum bid."]);
+    $bid('50')->assertSessionHasErrors(['proposed_bid' => "Your bid must be at least \$100.00, the campaign's minimum bid."]);
+    expect(Entry::count())->toBe(0);
+
+    // The brand can only accept a price inside the same range…
+    $entry = Flow::submitEntry($creator, $campaign, ['proposed_bid' => '450']);
+    $accept = fn (string $price) => $this->actingAs($brand)
+        ->post(route('entries.brand.approve-pitch', [$campaign, $entry]), ['accepted_bid' => $price]);
+
+    $accept('600')->assertSessionHasErrors(['accepted_bid' => "The accepted bid can't be more than \$500.00, the campaign's maximum bid."]);
+    $accept('99')->assertSessionHasErrors(['accepted_bid' => "The accepted bid must be at least \$100.00, the campaign's minimum bid."]);
+    expect($entry->fresh()->status)->toBe('pending_review');
+
+    // …and every accepted bid together must fit the budget cap held in escrow.
+    Flow::acceptBid($brand, $entry);                                                    // $450
+    Flow::acceptBid($brand, Flow::placeBid($brand, Flow::creator('Ben'), $campaign, '450')); // $900
+    $third = Flow::placeBid($brand, Flow::creator('Cal'), $campaign, '200');
+
+    $this->actingAs($brand)
+        ->post(route('entries.brand.approve-pitch', [$campaign, $third]))
+        ->assertSessionHasErrors(['accepted_bid' => 'Accepting this bid would go over the campaign budget: $100.00 is left.']);
+    expect($third->fresh()->status)->toBe('pending_review');
+
+    Flow::acceptBid($brand, $third, ['accepted_bid' => '100']);                         // $1,000: the whole cap
+    expect($third->pitchDetails()->first()->accepted_bid)->toBe('100.00')
+        ->and(Payout::count())->toBe(0);
+});

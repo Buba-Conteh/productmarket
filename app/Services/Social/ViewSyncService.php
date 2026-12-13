@@ -16,6 +16,7 @@ use App\Services\Social\Exceptions\PlatformConnectionException;
 use App\Services\Social\Providers\TikTokProvider;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 final class ViewSyncService
@@ -53,12 +54,18 @@ final class ViewSyncService
             $totalDelta += $this->syncEntryPlatform($entry, $platform, $accounts->get($platform->id));
         }
 
+        // Once every platform is synced, so milestones count the entry's total.
+        if ($entry->type === 'ripple') {
+            $this->payDueMilestones($entry);
+        }
+
         return $totalDelta;
     }
 
     /**
      * Sync a single (entry, platform) pair. Writes view_sync_logs row + updates pivot view count.
-     * If the entry is a Ripple entry, detects milestone crossings and queues payouts.
+     * A view count never goes down: a lower reading is logged but not stored.
+     * Ripple milestones are paid by syncEntry() once all platforms are synced.
      */
     public function syncEntryPlatform(Entry $entry, Platform $platform, ?SocialAccount $account = null): int
     {
@@ -107,11 +114,11 @@ final class ViewSyncService
 
         $commentCount = $provider instanceof TikTokProvider ? $provider->getLastCommentCount() : null;
 
-        $payoutIds = [];
-
-        DB::transaction(function () use ($entry, $platform, $newCount, $previousCount, $account, $commentCount, &$payoutIds): void {
+        DB::transaction(function () use ($entry, $platform, $newCount, $previousCount, $account, $commentCount): void {
             $pivotData = [
-                'verified_view_count' => $newCount,
+                // Verified views never go down; a lower reading (a platform
+                // recount, a glitch) must not let milestones be paid twice.
+                'verified_view_count' => max($previousCount, $newCount),
                 'last_synced_at' => now(),
             ];
 
@@ -123,29 +130,47 @@ final class ViewSyncService
 
             $account?->update(['last_synced_at' => now()]);
 
+            // The log keeps what the platform actually reported.
             $this->logSync($entry->id, $platform->id, $newCount, true, null);
-
-            if ($entry->type === 'ripple') {
-                $payoutIds = $this->detectAndQueueMilestones($entry, $previousCount, $newCount);
-            }
         });
-
-        foreach ($payoutIds as $payoutId) {
-            ProcessPayoutJob::dispatch($payoutId);
-        }
 
         return $delta;
     }
 
     /**
-     * Detect milestone crossings on a Ripple entry, record earnings, and create payout records.
+     * Pay every Ripple milestone the entry has reached and not been paid for,
+     * dispatching the payouts once they are committed.
+     */
+    private function payDueMilestones(Entry $entry): void
+    {
+        $payoutIds = DB::transaction(fn (): array => $this->detectAndQueueMilestones($entry));
+
+        foreach ($payoutIds as $payoutId) {
+            ProcessPayoutJob::dispatch($payoutId);
+        }
+    }
+
+    /**
+     * Record earnings and create payouts for milestones reached on the entry's
+     * total verified views (all platforms) beyond the milestones already paid.
      * Returns the IDs of created payouts so the caller can dispatch jobs after the transaction.
      *
      * @return array<string>
      */
-    public function detectAndQueueMilestones(Entry $entry, int $previousTotalViews, int $newTotalViews): array
+    private function detectAndQueueMilestones(Entry $entry): array
     {
-        $rippleDetails = $entry->campaign?->rippleDetails;
+        $campaign = $entry->campaign;
+
+        // A cancelled campaign's budget has been refunded to the brand.
+        if (! in_array($campaign?->status, ['active', 'closed'], true)) {
+            return [];
+        }
+
+        // Locking the terms serialises milestone payments for the campaign, so
+        // overlapping syncs can't pay the same milestone or overspend the budget.
+        $rippleDetails = CampaignRippleDetail::where('campaign_id', $campaign->id)
+            ->lockForUpdate()
+            ->first();
 
         if (! $rippleDetails instanceof CampaignRippleDetail) {
             return [];
@@ -157,17 +182,27 @@ final class ViewSyncService
             return [];
         }
 
-        $previousMilestone = intdiv($previousTotalViews, $interval);
-        $newMilestone = intdiv($newTotalViews, $interval);
+        $totalViews = (int) DB::table('entry_platforms')
+            ->where('entry_id', $entry->id)
+            ->sum('verified_view_count');
 
-        if ($newMilestone <= $previousMilestone) {
+        $reachedMilestone = intdiv($totalViews, $interval);
+
+        // Counted rather than the highest number: entries synced before
+        // milestones were counted on total views can repeat a number
+        // (e.g. [1, 1] for one per platform), and each row was paid.
+        $paidMilestone = EntryRippleEarning::where('entry_id', $entry->id)
+            ->where('type', 'milestone')
+            ->count();
+
+        if ($reachedMilestone <= $paidMilestone) {
             return [];
         }
 
         $rpmRate = (float) $rippleDetails->rpm_rate;
         $payoutIds = [];
 
-        for ($milestoneNumber = $previousMilestone + 1; $milestoneNumber <= $newMilestone; $milestoneNumber++) {
+        for ($milestoneNumber = $paidMilestone + 1; $milestoneNumber <= $reachedMilestone; $milestoneNumber++) {
             if ($this->rippleBudgetExhausted($rippleDetails)) {
                 break;
             }
@@ -260,7 +295,8 @@ final class ViewSyncService
             'view_count' => $viewCount,
             'synced_at' => now(),
             'success' => $success,
-            'error_message' => $errorMessage,
+            // The column is a 255-character string; API errors can be longer.
+            'error_message' => $errorMessage === null ? null : Str::limit($errorMessage, 250),
         ]);
     }
 }

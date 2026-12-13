@@ -1,6 +1,7 @@
 # Full System Flow Test Report — Campaign Creation → Bidding → Awarding → Posting → Payout
 
 **Date:** 2026-12-12
+**Updated:** 2026-12-13: all 20 defects (BUG-01 to BUG-20) are fixed on `fix/system-flow-defects`. See §10 and `context/features/system-flow-defect-fixes.md`.
 **Branch:** `staging` at `cd760b9` (working tree, including the uncommitted local edits present at the time)
 **Stack under test:** Laravel 13.33, PHP 8.5.5, Pest 4.4.4, Cashier 16.5.1
 **Test files:** `tests/Feature/SystemFlow/` (6 files) + helpers in `tests/Support/`
@@ -16,11 +17,12 @@
 | Full suite afterwards | ✅ **391 passed** (3,035 assertions), nothing broken |
 | Happy paths (Contest, Pitch, Ripple) | ✅ All three work end to end with the right fees, transfers and escrow figures |
 | Defects found | **20** (4 Critical, 5 High, 7 Medium, 4 Low) — see §5 |
-| Design gaps (need a product decision) | **6** — see §6 |
+| Defects fixed (2026-12-13) | ✅ **All 20** — see §10 |
+| Design gaps (need a product decision) | **6**, still open — see §6 |
 
-**Headline:** every normal flow works, but several edge cases pay creators **more than once or more than the escrowed budget**: BUG-01, BUG-03, BUG-04, BUG-05, BUG-07 and BUG-08. These should be fixed before real money moves through Pitch and Ripple campaigns.
+**Headline:** every normal flow works, but several edge cases pay creators **more than once or more than the escrowed budget**: BUG-01, BUG-03, BUG-04, BUG-05, BUG-07 and BUG-08. These should be fixed before real money moves through Pitch and Ripple campaigns. **Update:** all 20 defects are now fixed (§10).
 
-The defect tests are characterisation tests: they reproduce each bug and assert what the app does today, so CI stays green. When a bug is fixed, its test fails and should be rewritten to assert the expected behaviour (each test's docblock states it).
+The defect tests were first written as characterisation tests: they reproduced each bug and asserted what the app did, so CI stayed green. With the fixes, each one was rewritten to assert the expected behaviour and moved into the matching flow test file. `KnownDefectsTest.php` now holds only the open design gaps.
 
 ---
 
@@ -38,7 +40,7 @@ The defect tests are characterisation tests: they reproduce each bug and assert 
 
 ```bash
 ./vendor/bin/pest tests/Feature/SystemFlow          # the whole system-flow suite (~50 s)
-./vendor/bin/pest --group=known-defects              # only the defect reproductions
+./vendor/bin/pest --group=known-defects              # only the open design gaps (GAP-01, 02, 03, 06)
 ./vendor/bin/pest --exclude-group=known-defects      # everything except them
 ```
 
@@ -65,6 +67,8 @@ PAYOUTS  fee snapshot · held until Connect account · minimum payout · retry �
 ## 4. Every test run
 
 ✅ = passes. Tests marked † reproduce a defect and pass because they assert the current, wrong behaviour.
+
+> The counts and tables in this section are from the original run (2026-12-12). The tests added with the fixes are listed in §10.
 
 ### 4.1 Campaign lifecycle — `CampaignLifecycleTest.php` (36 tests)
 
@@ -152,34 +156,38 @@ Terms used: $50 upfront fee, $2 RPM, a milestone every 100,000 views ($200), $50
 
 One test per defect in §5 and per tested gap in §6. All 30 pass because they assert today's behaviour (†): BUG-01 to BUG-20 (BUG-05 has 4 cases, BUG-16 has 4 amounts) and GAP-01, 02, 03, 06.
 
+**Since the fixes:** the 26 BUG tests were replaced by expected-behaviour tests in the flow test files (§10). The file now holds the 4 GAP tests.
+
 ---
 
 ## 5. Defects found
 
 Severity: **Critical**: pays out money that is not owed and is easy to trigger. **High**: wrong money movement in realistic situations. **Medium**: wrong behaviour or lost revenue, no direct overpayment. **Low**: cosmetic or bookkeeping.
 
-| ID | Severity | Defect | Where |
-|---|---|---|---|
-| BUG-01 | **Critical** | Pitch paid again on every "Confirm post & pay" click | `EntryService.php:225-246`, `:274-282`; `entries/brand/show.tsx:364-377` |
-| BUG-02 | High | Pitch money released on the creator's own "Mark as live", no link required | `EntryService.php:274-282`; `CreatorEntryController.php:200-203` |
-| BUG-03 | **Critical** | Re-posting the entry form resets an approved/live entry → paid twice | `EntryService.php:41-56`; `CreatorEntryController.php:146-175` |
-| BUG-04 | **Critical** | Platform API outage saved as 0 views → next sync re-pays every milestone | `TikTokProvider.php:154-156`; `YouTubeProvider.php:210-212`; `ViewSyncService.php:105-131` |
-| BUG-05 | High | Cancel ignores money still owed, and payouts continue after cancel | `CampaignService.php:246-263`; `EntryService.php:135-138, 189-192, 252-258`; `SyncAllLiveEntriesJob.php:20-23` |
-| BUG-06 | High (latent) | Second deposit never refunded after cancel → republish → cancel (PostgreSQL) | `Campaign.php:110-113` |
-| BUG-07 | High | Ripple upfront fees not checked against the budget | `StoreCampaignRequest.php:71-75`; `EntryService.php:151-167` |
-| BUG-08 | **Critical** | Pitch bid not limited to min/max or budget cap → paid beyond escrow | `StoreEntryRequest.php:50`; `BrandEntryController.php:121-123`; `EntryService.php:194-211` |
-| BUG-09 | Medium | $0 upfront fee → $0 payout and a Stripe transfer with no amount | `EntryService.php:151-154`; `PayoutService.php:237-250` |
-| BUG-10 | High | Milestones counted per platform, not on total views | `ViewSyncService.php:105-130, 146-165` |
-| BUG-11 | Medium | Plan limit and subscription not checked on publish/republish | `routes/campaign.php:45-47, 55-57`; `BillingService.php:158-160` |
-| BUG-12 | Medium | Unused runner-up prize stuck in escrow forever | `EntryService.php:341-353`; `CampaignService.php:199-203, 239-243` |
-| BUG-13 | Medium | "You won" email says "Prize: $0" | `Notifications/EntryWon.php:31` |
-| BUG-14 | Medium | Entry platform and content type not limited to the campaign's | `StoreEntryRequest.php:38-40` |
-| BUG-15 | Medium | Minimum-payout threshold strands earlier held payouts | `PayoutService.php:211-218`; `ReleaseHeldPayoutsJob.php:31-36` |
-| BUG-16 | Low | Fee + net = gross + $0.01 when the fee lands on a half cent | `PayoutService.php:48-59` |
-| BUG-17 | Low | Escrow status never leaves `held` | `PayoutService.php:306-311` |
-| BUG-18 | Low | "Save draft" on a resubmission marks the edit request addressed | `CreatorEntryController.php:231-245` |
-| BUG-19 | Medium | Discovery search uses `ilike` → crashes on SQLite (local + CI) | `CampaignService.php:466-471` |
-| BUG-20 | Low | Uploaded video kept when a submission is refused | `CreatorEntryController.php:151-156` |
+Line numbers in "Where" refer to the code as it was at `cd760b9`, before the fixes.
+
+| ID | Severity | Defect | Where | Status |
+|---|---|---|---|---|
+| BUG-01 | **Critical** | Pitch paid again on every "Confirm post & pay" click | `EntryService.php:225-246`, `:274-282`; `entries/brand/show.tsx:364-377` | ✅ Fixed |
+| BUG-02 | High | Pitch money released on the creator's own "Mark as live", no link required | `EntryService.php:274-282`; `CreatorEntryController.php:200-203` | ✅ Fixed |
+| BUG-03 | **Critical** | Re-posting the entry form resets an approved/live entry → paid twice | `EntryService.php:41-56`; `CreatorEntryController.php:146-175` | ✅ Fixed |
+| BUG-04 | **Critical** | Platform API outage saved as 0 views → next sync re-pays every milestone | `TikTokProvider.php:154-156`; `YouTubeProvider.php:210-212`; `ViewSyncService.php:105-131` | ✅ Fixed |
+| BUG-05 | High | Cancel ignores money still owed, and payouts continue after cancel | `CampaignService.php:246-263`; `EntryService.php:135-138, 189-192, 252-258`; `SyncAllLiveEntriesJob.php:20-23` | ✅ Fixed |
+| BUG-06 | High (latent) | Second deposit never refunded after cancel → republish → cancel (PostgreSQL) | `Campaign.php:110-113` | ✅ Fixed |
+| BUG-07 | High | Ripple upfront fees not checked against the budget | `StoreCampaignRequest.php:71-75`; `EntryService.php:151-167` | ✅ Fixed |
+| BUG-08 | **Critical** | Pitch bid not limited to min/max or budget cap → paid beyond escrow | `StoreEntryRequest.php:50`; `BrandEntryController.php:121-123`; `EntryService.php:194-211` | ✅ Fixed |
+| BUG-09 | Medium | $0 upfront fee → $0 payout and a Stripe transfer with no amount | `EntryService.php:151-154`; `PayoutService.php:237-250` | ✅ Fixed |
+| BUG-10 | High | Milestones counted per platform, not on total views | `ViewSyncService.php:105-130, 146-165` | ✅ Fixed |
+| BUG-11 | Medium | Plan limit and subscription not checked on publish/republish | `routes/campaign.php:45-47, 55-57`; `BillingService.php:158-160` | ✅ Fixed |
+| BUG-12 | Medium | Unused runner-up prize stuck in escrow forever | `EntryService.php:341-353`; `CampaignService.php:199-203, 239-243` | ✅ Fixed |
+| BUG-13 | Medium | "You won" email says "Prize: $0" | `Notifications/EntryWon.php:31` | ✅ Fixed |
+| BUG-14 | Medium | Entry platform and content type not limited to the campaign's | `StoreEntryRequest.php:38-40` | ✅ Fixed |
+| BUG-15 | Medium | Minimum-payout threshold strands earlier held payouts | `PayoutService.php:211-218`; `ReleaseHeldPayoutsJob.php:31-36` | ✅ Fixed |
+| BUG-16 | Low | Fee + net = gross + $0.01 when the fee lands on a half cent | `PayoutService.php:48-59` | ✅ Fixed |
+| BUG-17 | Low | Escrow status never leaves `held` | `PayoutService.php:306-311` | ✅ Fixed |
+| BUG-18 | Low | "Save draft" on a resubmission marks the edit request addressed | `CreatorEntryController.php:231-245` | ✅ Fixed |
+| BUG-19 | Medium | Discovery search uses `ilike` → crashes on SQLite (local + CI) | `CampaignService.php:466-471` | ✅ Fixed |
+| BUG-20 | Low | Uploaded video kept when a submission is refused | `CreatorEntryController.php:151-156` | ✅ Fixed |
 
 ### BUG-01 — Pitch paid again on every "Confirm post & pay" click (Critical)
 
@@ -300,7 +308,7 @@ Severity: **Critical**: pays out money that is not owed and is easy to trigger. 
 
 | ID | Gap | Today | Covered by |
 |---|---|---|---|
-| GAP-01 | Brand can accept a pitch at a lower price without the creator agreeing | $400 bid accepted at $1 → creator paid $0.85 on posting; the creator is only told "approved" | KnownDefects GAP-01, Pitch #2 |
+| GAP-01 | Brand can accept a pitch at a lower price without the creator agreeing | $400 bid accepted at $1 → creator paid $0.85 on posting; the creator is only told "approved". Since BUG-08 was fixed the accepted price must sit inside the bid range, so the lowest is now the range minimum (test: $400 → $100, creator paid $85). | KnownDefects GAP-01, Pitch #2 |
 | GAP-02 | Runner-up chosen automatically | Earliest remaining entry gets the runner-up prize, not one the brand picks; that creator is also sent "not selected" | KnownDefects GAP-02 |
 | GAP-03 | Contest with no winner pick (deadline enforcement off, the default) | Late entries still accepted; the deadline job only closes the contest; a closed contest can't be cancelled → prize held indefinitely. The ranking branch in `ResolveContestDeadlineJob` can never run, because contest entries only go live after winning. With enforcement on, the winner window and prize split handle this. | KnownDefects GAP-03, Contest #16–17 |
 | GAP-04 | Pitch `budget_cap` optional at creation, required to publish | Draft saves fine, publish fails with 422 | Lifecycle #23 |
@@ -330,6 +338,8 @@ Severity: **Critical**: pays out money that is not owed and is easy to trigger. 
 
 ## 9. Recommended fix order
 
+> **Done (2026-12-13):** all of these are fixed; see §10.
+
 1. **BUG-01 + BUG-02:** decide the single Pitch payment trigger; make it idempotent.
 2. **BUG-03:** refuse re-submission of non-draft entries.
 3. **BUG-04:** treat API errors as failures, never lower stored counts, add the unique milestone index.
@@ -339,3 +349,34 @@ Severity: **Critical**: pays out money that is not owed and is easy to trigger. 
 7. **BUG-11, BUG-13, BUG-14, BUG-19,** then the Low items and the product decisions in §6.
 
 Each fix has a ready-made test: flip the matching `KnownDefectsTest` case to assert the expected behaviour described in its docblock.
+
+---
+
+## 10. Fix status (2026-12-13)
+
+All 20 defects are fixed on branch `fix/system-flow-defects`. What changed and why is in `context/features/system-flow-defect-fixes.md`. Each reproduction in `KnownDefectsTest.php` was replaced by a test of the expected behaviour:
+
+| ID | Test that now proves it fixed |
+|---|---|
+| BUG-01 | `PitchFlowTest`: *pays a pitch exactly once: confirming the post after posting paid it is refused*; *lets the brand pay a live pitch that has no payment yet, once* |
+| BUG-02 | `PitchFlowTest`: *needs the link to the live post before a pitch is marked live and paid* |
+| BUG-03 | `RippleFlowTest`: *never takes a second submission of an entry that was already submitted* |
+| BUG-04 | `RippleFlowTest`: *logs a failed or lower view reading without lowering the count, so milestones are never paid twice* |
+| BUG-05 | a: `RippleFlowTest` *keeps a payout still owed to a creator in escrow when the campaign is cancelled* · b: `PitchFlowTest` *keeps an accepted bid in escrow when the campaign is cancelled, so the creator is still paid for posting* and *refuses to pay a deal whose escrow was already refunded in full* · c, d: `RippleFlowTest` *stops approving entries and paying milestones once the campaign is cancelled* |
+| BUG-06 | `CampaignLifecycleTest`: *refunds the latest deposit on cancel → republish → cancel, whatever order the database returns them in* |
+| BUG-07 | `RippleFlowTest`: *keeps upfront fees inside the campaign budget* |
+| BUG-08 | `PitchFlowTest`: *keeps bids inside the brand's bid range and accepted bids inside the budget cap* |
+| BUG-09 | `RippleFlowTest`: *approves an entry with a $0 upfront fee without creating a payout* · `PayoutFlowTest`: *settles a $0 payout without a Stripe transfer, and always sends Stripe the amount* |
+| BUG-10 | `RippleFlowTest`: *counts milestones on the entry's total verified views across its platforms*; *pays only the milestones still due on an entry synced before views were totalled* |
+| BUG-11 | `CampaignLifecycleTest`: *enforces the plan's active campaign limit and an active subscription when publishing* |
+| BUG-12 | `ContestFlowTest`: *refunds an unused runner-up prize to the brand when the contest completes* |
+| BUG-13 | `ContestFlowTest`: *tells the winner by email what they won, before and after the platform fee* |
+| BUG-14 | `ContestFlowTest`: *takes entries only on the platforms and content types the campaign asks for* |
+| BUG-15 | `PayoutFlowTest`: *sends every held payout once the creator's balance reaches the minimum payout* |
+| BUG-16 | `PayoutFlowTest`: *splits gross into platform fee and creator net to the cent* (amounts 0.10, 1.10, 12.30 and 99.90 added) |
+| BUG-17 | `PayoutFlowTest`: *moves escrow on to partially and then fully released as payouts go out* |
+| BUG-18 | `ContestFlowTest`: *keeps the brand's edit request open while the creator only saves a draft* |
+| BUG-19 | `CampaignLifecycleTest`: *lets creators search live campaigns by title or brief, in any letter case* |
+| BUG-20 | `ContestFlowTest`: *stores no upload when a submission is refused* |
+
+**Results:** system flow suite 114 passed; full suite 394 passed (including the 4 GAP tests). The GAP-01 test now accepts the $400 bid at $100, the range minimum, because an accepted price must sit inside the bid range.

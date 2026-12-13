@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Jobs\ProcessPayoutJob;
 use App\Jobs\ReleaseHeldPayoutsJob;
+use App\Jobs\SyncAllLiveEntriesJob;
 use App\Models\Payout;
 use App\Models\PlatformSetting;
 use App\Notifications\PayoutFailureAlert;
@@ -131,6 +132,63 @@ it('holds payouts below the minimum payout and pays larger ones straight away', 
         ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(1);
 });
 
+it('sends every held payout once the creator’s balance reaches the minimum payout', function () {
+    PlatformSetting::current()->update(['min_creator_payout' => '100.00']);
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple');
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    $entry = Flow::submitEntry($creator, $campaign);
+    Flow::approveRipple($brand, $entry);            // $42.50 net: held
+    Flow::markLive($creator, $entry);
+
+    expect(Payout::sole()->status)->toBe('pending');
+
+    Flow::fakeTikTokViews(100_000);
+    SyncAllLiveEntriesJob::dispatchSync();          // $170 net milestone: balance $212.50
+
+    expect(Payout::pluck('status')->unique()->all())->toBe(['paid'])
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(2)
+        ->and($creator->fresh()->pending_earnings)->toBe('0.00')
+        ->and($creator->fresh()->total_earned)->toBe('212.50');
+});
+
+it('settles a $0 payout without a Stripe transfer, and always sends Stripe the amount', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest', ['runner_up_prize' => null]);
+    $entry = Flow::submitEntry(Flow::creator(), $campaign);
+    $zero = app(PayoutService::class)->createPayout($entry, 'contest_prize', '0.00');
+
+    ProcessPayoutJob::dispatchSync($zero->id);
+
+    expect($zero->fresh()->status)->toBe('paid')
+        ->and($zero->fresh()->stripe_transfer_id)->toBeNull()
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toBeEmpty()
+        ->and($campaign->escrowTransaction()->first()->total_released)->toBe('0.00');
+
+    Flow::selectWinner($brand, $entry->fresh());
+    $transfers = FakeStripe::current()->callsTo('/v1/transfers');
+    expect($transfers)->toHaveCount(1)
+        ->and($transfers[0]['params']['amount'])->toBe(85000);
+});
+
+it('moves escrow on to partially and then fully released as payouts go out', function () {
+    $brand = Flow::brand();
+
+    $ripple = Flow::launch($brand, 'ripple');
+    Flow::approveRipple($brand, Flow::submitEntry(Flow::creator('Ava'), $ripple));
+    expect($ripple->escrowTransaction()->first()->status)->toBe('partially_released')
+        ->and($ripple->escrowTransaction()->first()->fully_released_at)->toBeNull();
+
+    $contest = Flow::launch($brand, 'contest', ['runner_up_prize' => null]);
+    Flow::selectWinner($brand, Flow::submitEntry(Flow::creator('Ben'), $contest));
+
+    $escrow = $contest->escrowTransaction()->first();
+    expect($escrow->total_released)->toBe($escrow->total_held)
+        ->and($escrow->status)->toBe('fully_released')
+        ->and($escrow->fully_released_at)->not->toBeNull();
+});
+
 it('retries a failed transfer once, then marks it failed, alerts admins and lets an admin retry it', function () {
     $admin = Flow::admin();
     $brand = Flow::brand();
@@ -209,4 +267,9 @@ it('splits gross into platform fee and creator net to the cent', function (strin
     ['333.33', '50.00', '283.33'],
     ['19.99', '3.00', '16.99'],
     ['0.01', '0.00', '0.01'],
+    // A fee of exactly half a cent rounds up; the creator gets the rest.
+    ['0.10', '0.02', '0.08'],
+    ['1.10', '0.17', '0.93'],
+    ['12.30', '1.85', '10.45'],
+    ['99.90', '14.99', '84.91'],
 ]);

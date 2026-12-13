@@ -41,10 +41,11 @@ Route::middleware(['auth', 'verified', EnsureOnboardingComplete::class, 'role:br
         Route::get('/{campaign}', [BrandCampaignController::class, 'show'])
             ->name('campaigns.brand.show');
 
-        // Lifecycle actions
+        // Lifecycle actions. Publishing makes a campaign active, so the plan's
+        // active-campaign limit applies here as well as on creation.
         Route::post('/{campaign}/publish', [BrandCampaignController::class, 'publish'])
             ->name('campaigns.brand.publish')
-            ->middleware('brand.winner_selected');
+            ->middleware(['brand.subscribed', 'brand.campaign_limit', 'brand.winner_selected']);
 
         Route::post('/{campaign}/close', [BrandCampaignController::class, 'close'])
             ->name('campaigns.brand.close');
@@ -54,7 +55,7 @@ Route::middleware(['auth', 'verified', EnsureOnboardingComplete::class, 'role:br
 
         Route::post('/{campaign}/republish', [BrandCampaignController::class, 'republish'])
             ->name('campaigns.brand.republish')
-            ->middleware('brand.winner_selected');
+            ->middleware(['brand.subscribed', 'brand.campaign_limit', 'brand.winner_selected']);
 
         // Pitch applications (brand views & manages)
         Route::get('/{campaign}/applications', [CampaignApplicationController::class, 'index'])

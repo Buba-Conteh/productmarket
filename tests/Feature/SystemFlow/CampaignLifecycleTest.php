@@ -7,6 +7,7 @@ use App\Models\EscrowTransaction;
 use App\Notifications\CampaignCancelled;
 use App\Notifications\CampaignClosed;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FakeStripe;
@@ -111,6 +112,39 @@ it('enforces the plan’s active campaign limit when creating a campaign', funct
         ->assertSessionHas('error', "You have reached your plan's limit of 3 active campaigns. Upgrade to create more.");
 
     expect(Campaign::count())->toBe(3);
+});
+
+it('enforces the plan’s active campaign limit and an active subscription when publishing', function () {
+    $brand = Flow::brand(plan: 'starter'); // 3 active campaigns
+    $drafts = collect(range(1, 4))->map(fn (int $i) => Flow::createCampaign($brand, Flow::payload('contest', ['title' => "Draft {$i}"])));
+    $drafts->take(3)->each(fn (Campaign $draft) => Flow::publish($brand, $draft));
+
+    $this->actingAs($brand)
+        ->post(route('campaigns.brand.publish', $drafts[3]))
+        ->assertRedirect(route('billing.brand.index'))
+        ->assertSessionHas('error', "You have reached your plan's limit of 3 active campaigns. Upgrade to create more.");
+    expect($drafts[3]->fresh()->status)->toBe('draft');
+
+    // Reopening a closed campaign counts as well.
+    Flow::close($brand, $drafts[0]);
+    Flow::publish($brand, $drafts[3]);
+    $this->actingAs($brand)
+        ->post(route('campaigns.brand.republish', $drafts[0]))
+        ->assertRedirect(route('billing.brand.index'));
+    expect($drafts[0]->fresh()->status)->toBe('closed')
+        ->and(Campaign::where('status', 'active')->count())->toBe(3);
+
+    // A lapsed subscriber cannot publish at all.
+    $lapsed = Flow::brand(plan: 'starter', company: 'Lapsed Co');
+    $draft = Flow::createCampaign($lapsed, Flow::payload('ripple'));
+    $lapsed->subscriptions()->update(['stripe_status' => 'canceled', 'ends_at' => now()->subDay()]);
+
+    $this->actingAs($lapsed->fresh())
+        ->post(route('campaigns.brand.publish', $draft))
+        ->assertRedirect(route('billing.brand.index'))
+        ->assertSessionHas('error', 'You need an active subscription to access this feature.');
+    expect($draft->fresh()->status)->toBe('draft')
+        ->and(EscrowTransaction::where('campaign_id', $draft->id)->exists())->toBeFalse();
 });
 
 // ── Publishing & escrow ──────────────────────────────────────────────────
@@ -370,6 +404,25 @@ it('takes a fresh escrow deposit when a cancelled campaign is republished', func
         ->post(route('campaigns.brand.republish', $campaign)));
 });
 
+it('refunds the latest deposit on cancel → republish → cancel, whatever order the database returns them in', function () {
+    // Without this index SQLite scans the table, as PostgreSQL does on small tables.
+    DB::statement('DROP INDEX escrow_transactions_campaign_id_status_index');
+    $brand = Flow::brand();
+    $stripe = Flow::useRealEscrow($brand, 'pi_test_deposit_1', 'pi_test_deposit_2');
+    $campaign = Flow::launch($brand, 'contest');
+
+    Flow::cancel($brand, $campaign);
+    $this->actingAs($brand)->post(route('campaigns.brand.republish', $campaign))->assertRedirect();
+    Flow::cancel($brand, $campaign);
+
+    $deposits = EscrowTransaction::where('campaign_id', $campaign->id)->orderBy('id')->get();
+    $refunds = $stripe->callsTo('/v1/refunds', 'POST');
+    expect($refunds)->toHaveCount(2)
+        ->and(array_map(fn (array $refund) => $refund['params']['payment_intent'], $refunds))->toBe(['pi_test_deposit_1', 'pi_test_deposit_2'])
+        ->and($deposits->pluck('status')->all())->toBe(['refunded', 'refunded'])
+        ->and($deposits->pluck('total_refunded')->all())->toBe(['1250.00', '1250.00']);
+});
+
 it('cancels a draft without any escrow movement', function () {
     $brand = Flow::brand();
     $draft = Flow::createCampaign($brand, Flow::payload('ripple'));
@@ -401,6 +454,22 @@ it('shows creators only live campaigns and filters them by type', function () {
 
     $this->actingAs($creator->user)->get(route('campaigns.creator.index', ['type' => 'pitch']))
         ->assertInertia(fn (Assert $page) => $page->has('campaigns.data', 1)->where('campaigns.data.0.id', $pitch->id));
+});
+
+it('lets creators search live campaigns by title or brief, in any letter case', function () {
+    $brand = Flow::brand();
+    $glow = Flow::launch($brand, 'contest'); // "Summer Glow Contest", a morning-routine brief
+    Flow::launch($brand, 'ripple', ['title' => 'Winter Hydration', 'brief' => '<p>Show your evening routine.</p>']);
+    $creator = Flow::creator();
+    $search = fn (string $term) => $this->actingAs($creator->user)
+        ->get(route('campaigns.creator.index', ['search' => $term]));
+
+    $search('glow')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('campaigns.data', 1)->where('campaigns.data.0.id', $glow->id));
+    $search('MORNING ROUTINE')
+        ->assertInertia(fn (Assert $page) => $page->has('campaigns.data', 1)->where('campaigns.data.0.id', $glow->id));
+    $search('routine')->assertInertia(fn (Assert $page) => $page->has('campaigns.data', 2));
+    $search('sunscreen')->assertInertia(fn (Assert $page) => $page->has('campaigns.data', 0));
 });
 
 it('shows creators that escrow is funded without exposing payment details', function () {

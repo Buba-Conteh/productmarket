@@ -20,6 +20,7 @@ import {
 import { useState } from 'react';
 import { EntryStatusBadge } from '@/components/entries/entry-status-badge';
 import { VideoOwnershipCard } from '@/components/entries/video-ownership-card';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -159,6 +160,10 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
 
     const isPending = entry.status === 'pending_review';
     const isLive = entry.status === 'live';
+    // Posting pays a pitch automatically; confirming is only for unpaid ones.
+    const pitchPaid =
+        entry.payouts?.some((p) => p.payout_type === 'pitch_payment') ?? false;
+    const errors = (props as { errors?: Record<string, string> }).errors ?? {};
 
     return (
         <>
@@ -361,8 +366,8 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
                         </div>
                     )}
 
-                    {/* Pitch: confirm live */}
-                    {campaign.type === 'pitch' && isLive && (
+                    {/* Pitch: confirm live (only if not paid yet) */}
+                    {campaign.type === 'pitch' && isLive && !pitchPaid && (
                         <Button
                             size="sm"
                             className="gap-1"
@@ -499,6 +504,11 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
                                                         )
                                                     }
                                                     placeholder="Leave blank to accept proposed bid"
+                                                />
+                                                <InputError
+                                                    message={
+                                                        errors.accepted_bid
+                                                    }
                                                 />
                                                 <p className="text-xs text-muted-foreground">
                                                     Modify to counter-offer, or

@@ -7,11 +7,15 @@ use App\Models\EntryRippleEarning;
 use App\Models\Payout;
 use App\Models\ViewSyncLog;
 use App\Notifications\EntryApproved;
+use App\Notifications\EntrySubmitted;
 use App\Notifications\PayoutProcessed;
+use App\Services\EntryService;
+use App\Services\PayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeStripe;
 use Tests\Support\SystemFlow as Flow;
 
@@ -214,4 +218,220 @@ it('guards ripple approval against repeats and other entry types', function () {
         ->post(route('entries.brand.approve-ripple', [$campaign, $rejected])));
 
     expect(Payout::where('payout_type', 'ripple_initial_fee')->count())->toBe(1);
+});
+
+// ── Paying each fee and milestone once, from the budget held in escrow ───
+
+it('never takes a second submission of an entry that was already submitted', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple');
+    $creator = Flow::creator();
+    $entry = Flow::submitEntry($creator, $campaign);
+    Flow::approveRipple($brand, $entry);
+
+    $this->actingAs($creator->user)
+        ->post(route('entries.creator.store', $campaign), Flow::entryPayload($campaign))
+        ->assertRedirect(route('entries.creator.show', $entry))
+        ->assertSessionHas('error', 'You already have an entry for this campaign.');
+
+    expect($entry->fresh()->status)->toBe('approved')
+        ->and(Storage::disk('public')->allFiles('entries/videos'))->toHaveCount(1);
+    Notification::assertSentToTimes($brand, EntrySubmitted::class, 1);
+
+    // Nor can a draft save turn it back into a draft.
+    Flow::expectAbort(403, 'You have already submitted an entry for this campaign.', fn () => app(EntryService::class)
+        ->saveDraft($creator, $campaign, ['caption' => 'Back to draft']));
+
+    Flow::expectAbort(403, 'Only pending entries can be approved.', fn () => $this->actingAs($brand)
+        ->post(route('entries.brand.approve-ripple', [$campaign, $entry])));
+
+    expect(Payout::where('payout_type', 'ripple_initial_fee')->count())->toBe(1)
+        ->and($campaign->rippleDetails()->first()->budget_spent)->toBe('50.00');
+});
+
+it('logs a failed or lower view reading without lowering the count, so milestones are never paid twice', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple', ['max_payout_per_creator' => null, 'total_budget' => '5000']);
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    $entry = Flow::submitEntry($creator, $campaign);
+    Flow::approveRipple($brand, $entry);
+    Flow::markLive($creator, $entry);
+    Flow::fakeTikTokViews(250_000, 'error', 200_000, 320_000);
+    $storedViews = fn () => (int) $entry->platforms()->first()->pivot->verified_view_count;
+
+    SyncAllLiveEntriesJob::dispatchSync();   // 250k: milestones 1 and 2
+    SyncAllLiveEntriesJob::dispatchSync();   // API down
+    SyncAllLiveEntriesJob::dispatchSync();   // 200k: a lower reading
+
+    expect($storedViews())->toBe(250_000)
+        ->and(Payout::where('payout_type', 'ripple_milestone')->count())->toBe(2);
+
+    SyncAllLiveEntriesJob::dispatchSync();   // 320k: milestone 3
+
+    $logs = ViewSyncLog::orderBy('synced_at')->orderBy('id')->get();
+    expect($logs->pluck('success')->all())->toBe([true, false, true, true])
+        ->and($logs->pluck('view_count')->all())->toBe([250_000, 0, 200_000, 320_000])
+        ->and($logs[1]->error_message)->toBe('View sync failed for [tiktok]. Service unavailable')
+        ->and($storedViews())->toBe(320_000)
+        ->and(EntryRippleEarning::where('type', 'milestone')->orderBy('milestone_number')->pluck('milestone_number')->all())->toBe([1, 2, 3])
+        ->and(Payout::where('payout_type', 'ripple_milestone')->count())->toBe(3)
+        ->and($campaign->rippleDetails()->first()->budget_spent)->toBe('650.00');
+});
+
+it('counts milestones on the entry’s total verified views across its platforms', function () {
+    $brand = Flow::brand();
+    $tiktok = Flow::platform('tiktok')->id;
+    $youtube = Flow::platform('youtube')->id;
+    $campaign = Flow::launch($brand, 'ripple', ['platform_ids' => [$tiktok, $youtube], 'max_payout_per_creator' => null]);
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    Flow::connectSocial($creator, 'youtube');
+    $entry = Flow::submitEntry($creator, $campaign, ['platform_ids' => [$tiktok, $youtube]]);
+    Flow::approveRipple($brand, $entry);
+    Flow::markLive($creator, $entry, ['tiktok' => Flow::TIKTOK_URL, 'youtube' => Flow::YOUTUBE_URL]);
+    Flow::fakeTikTokViews(60_000, 150_000);
+    Flow::fakeYouTubeViews(60_000, 150_000);
+    $milestones = fn () => EntryRippleEarning::where('type', 'milestone')->orderBy('milestone_number');
+
+    // 120,000 views in total: milestone 1.
+    SyncAllLiveEntriesJob::dispatchSync();
+    expect($milestones()->pluck('milestone_number')->all())->toBe([1]);
+
+    // 300,000 views in total: milestones 2 and 3.
+    SyncAllLiveEntriesJob::dispatchSync();
+    expect($milestones()->pluck('milestone_number')->all())->toBe([1, 2, 3])
+        ->and($milestones()->pluck('views_at_milestone')->all())->toBe([100_000, 200_000, 300_000])
+        ->and(Payout::where('payout_type', 'ripple_milestone')->count())->toBe(3);
+});
+
+it('pays only the milestones still due on an entry synced before views were totalled', function () {
+    $brand = Flow::brand();
+    $tiktok = Flow::platform('tiktok')->id;
+    $youtube = Flow::platform('youtube')->id;
+    $campaign = Flow::launch($brand, 'ripple', ['platform_ids' => [$tiktok, $youtube], 'max_payout_per_creator' => null]);
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    Flow::connectSocial($creator, 'youtube');
+    $entry = Flow::submitEntry($creator, $campaign, ['platform_ids' => [$tiktok, $youtube]]);
+    Flow::approveRipple($brand, $entry);
+    Flow::markLive($creator, $entry, ['tiktok' => Flow::TIKTOK_URL, 'youtube' => Flow::YOUTUBE_URL]);
+
+    // Before the fix each platform counted its own milestones, so 150k views
+    // on each paid milestone 1 twice.
+    $rippleDetailsId = $campaign->rippleDetails()->first()->id;
+    foreach ([$tiktok, $youtube] as $platformId) {
+        $entry->platforms()->updateExistingPivot($platformId, ['verified_view_count' => 150_000]);
+        EntryRippleEarning::create([
+            'entry_id' => $entry->id,
+            'campaign_ripple_details_id' => $rippleDetailsId,
+            'milestone_number' => 1,
+            'views_at_milestone' => 100_000,
+            'amount' => '200.00',
+            'type' => 'milestone',
+            'triggered_at' => now(),
+        ]);
+    }
+    Flow::fakeTikTokViews(150_000);
+    Flow::fakeYouTubeViews(150_000);
+
+    // 300,000 views in total with two milestones paid: only one more is due.
+    SyncAllLiveEntriesJob::dispatchSync();
+
+    expect(EntryRippleEarning::where('type', 'milestone')->orderBy('milestone_number')->pluck('milestone_number')->all())->toBe([1, 1, 3])
+        ->and(Payout::where('payout_type', 'ripple_milestone')->count())->toBe(1);
+});
+
+it('keeps upfront fees inside the campaign budget', function () {
+    $brand = Flow::brand();
+    $tooBig = "The upfront fee per creator can't be more than the total campaign budget.";
+
+    // A fee larger than the whole budget is refused on the form…
+    $this->actingAs($brand)
+        ->post(route('campaigns.brand.store'), Flow::payload('ripple', ['initial_fee' => '500', 'total_budget' => '100']))
+        ->assertSessionHasErrors(['initial_fee' => $tooBig]);
+    $draft = Flow::createCampaign($brand, Flow::payload('ripple'));
+    $this->actingAs($brand)
+        ->put(route('campaigns.brand.update', $draft), ['initial_fee' => '2000', 'total_budget' => '1000'])
+        ->assertSessionHasErrors(['initial_fee' => $tooBig]);
+
+    // …and a draft saved before that check cannot be published.
+    $draft->rippleDetails()->update(['initial_fee' => '2000']);
+    Flow::expectAbort(422, $tooBig, fn () => $this->actingAs($brand)
+        ->post(route('campaigns.brand.publish', $draft)));
+
+    // Approvals stop when what is left cannot cover another fee.
+    $campaign = Flow::launch($brand, 'ripple', ['initial_fee' => '60', 'total_budget' => '100', 'max_payout_per_creator' => null]);
+    Flow::approveRipple($brand, Flow::submitEntry(Flow::creator('Ava'), $campaign));
+    $ben = Flow::submitEntry(Flow::creator('Ben'), $campaign);
+
+    Flow::expectAbort(422, 'There is not enough budget left in this campaign to pay another upfront fee.', fn () => $this->actingAs($brand)
+        ->post(route('entries.brand.approve-ripple', [$campaign, $ben])));
+
+    expect($ben->fresh()->status)->toBe('pending_review')
+        ->and(Payout::sole()->gross_amount)->toBe('60.00')
+        ->and($campaign->rippleDetails()->first()->budget_spent)->toBe('60.00')
+        ->and($campaign->escrowTransaction()->first()->total_released)->toBe('60.00');
+});
+
+it('approves an entry with a $0 upfront fee without creating a payout', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple', ['initial_fee' => '0']);
+    $entry = Flow::submitEntry(Flow::creator(), $campaign);
+
+    Flow::approveRipple($brand, $entry);
+
+    expect($entry->fresh()->status)->toBe('approved')
+        ->and(Payout::count())->toBe(0)
+        ->and(EntryRippleEarning::count())->toBe(0)
+        ->and(FakeStripe::current()->callsTo('/v1/transfers'))->toBeEmpty()
+        ->and($campaign->rippleDetails()->first()->budget_spent)->toBe('0.00');
+});
+
+it('keeps a payout still owed to a creator in escrow when the campaign is cancelled', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple');
+    $creator = Flow::creator('No Bank Yet', payoutReady: false);
+    Flow::approveRipple($brand, Flow::submitEntry($creator, $campaign)); // $50 fee held: no payout account
+
+    Flow::cancel($brand, $campaign);
+
+    $escrow = $campaign->escrowTransaction()->first();
+    expect($escrow->total_refunded)->toBe('950.00');
+
+    $creator = Flow::connectPayoutAccount($creator);
+    app(PayoutService::class)->releaseHeldPayouts($creator);
+
+    $escrow->refresh();
+    expect(Payout::sole()->status)->toBe('paid')
+        ->and($escrow->status)->toBe('refunded')
+        ->and($escrow->total_released)->toBe('50.00')
+        ->and(bcadd($escrow->total_released, $escrow->total_refunded, 2))->toBe($escrow->total_held);
+});
+
+it('stops approving entries and paying milestones once the campaign is cancelled', function () {
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'ripple');
+    $creator = Flow::creator();
+    Flow::connectSocial($creator, 'tiktok');
+    $entry = Flow::submitEntry($creator, $campaign);
+    Flow::approveRipple($brand, $entry);
+    Flow::markLive($creator, $entry);
+    $pending = Flow::submitEntry(Flow::creator('Pending Pat'), $campaign);
+
+    Flow::cancel($brand, $campaign);
+
+    Flow::expectAbort(403, 'This campaign is no longer running.', fn () => $this->actingAs($brand)
+        ->post(route('entries.brand.approve-ripple', [$campaign, $pending])));
+
+    // Views are still recorded, but no milestone is paid.
+    Flow::fakeTikTokViews(250_000);
+    SyncAllLiveEntriesJob::dispatchSync();
+
+    $escrow = $campaign->escrowTransaction()->first();
+    expect((int) $entry->platforms()->first()->pivot->verified_view_count)->toBe(250_000)
+        ->and(Payout::pluck('payout_type')->all())->toBe(['ripple_initial_fee'])
+        ->and($pending->fresh()->status)->toBe('pending_review')
+        ->and($escrow->total_refunded)->toBe('950.00')
+        ->and($escrow->total_released)->toBe('50.00');
 });

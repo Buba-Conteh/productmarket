@@ -219,8 +219,10 @@ final class InstagramProvider extends AbstractOAuthProvider
 
         $mediaId = $this->resolveMediaId($postedUrl, $account->oauth_token);
 
-        if ($mediaId === null) {
-            return 0;
+        // Failures throw rather than report 0 views: a 0 would be saved as the
+        // video's real count.
+        if ($mediaId === null || $mediaId === '') {
+            throw PlatformConnectionException::syncFailed('instagram', 'The posted link could not be matched to a post.');
         }
 
         $response = Http::get(self::GRAPH_BASE.'/'.$mediaId.'/insights', [
@@ -229,7 +231,10 @@ final class InstagramProvider extends AbstractOAuthProvider
         ]);
 
         if ($response->failed()) {
-            return 0;
+            throw PlatformConnectionException::syncFailed(
+                'instagram',
+                (string) $response->json('error.message', "HTTP {$response->status()}"),
+            );
         }
 
         $metrics = $response->json('data', []);

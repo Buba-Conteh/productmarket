@@ -6,10 +6,13 @@ namespace App\Services;
 
 use App\Jobs\ProcessPayoutJob;
 use App\Models\Campaign;
+use App\Models\CampaignPitchDetail;
+use App\Models\CampaignRippleDetail;
 use App\Models\CreatorProfile;
 use App\Models\Entry;
 use App\Models\EntryEditRequest;
 use App\Models\EntryRippleEarning;
+use App\Models\Payout;
 use App\Notifications\EntryApproved;
 use App\Notifications\EntryEditRequested;
 use App\Notifications\EntryLive;
@@ -19,6 +22,7 @@ use App\Notifications\EntrySubmitted;
 use App\Notifications\EntryWon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final readonly class EntryService
 {
@@ -26,6 +30,7 @@ final readonly class EntryService
         private readonly PayoutService $payoutService,
         private readonly ReferralService $referralService,
         private readonly ProductFulfillmentService $productFulfillment,
+        private readonly EscrowService $escrow,
     ) {}
 
     /**
@@ -38,6 +43,16 @@ final readonly class EntryService
         $this->validateCanSubmit($creator, $campaign);
 
         return DB::transaction(function () use ($creator, $campaign, $data) {
+            // A submitted entry is never turned back into a draft: resubmitting
+            // it would send it through review (and payment) a second time.
+            // Edits after submission go through the brand's edit request.
+            $submitted = Entry::where('campaign_id', $campaign->id)
+                ->where('creator_profile_id', $creator->id)
+                ->where('status', '!=', 'draft')
+                ->exists();
+
+            abort_if($submitted, 403, 'You have already submitted an entry for this campaign.');
+
             $entry = Entry::updateOrCreate(
                 [
                     'campaign_id' => $campaign->id,
@@ -111,6 +126,12 @@ final readonly class EntryService
                 'submitted_at' => now(),
             ]);
 
+            // Resubmitting answers the brand's open edit request (the wizard
+            // resubmits through here).
+            $entry->editRequests()
+                ->where('status', 'pending')
+                ->update(['status' => 'addressed', 'addressed_at' => now()]);
+
             $entry = $entry->fresh();
 
             // Notify the brand
@@ -131,26 +152,42 @@ final readonly class EntryService
 
     /**
      * Approve a Ripple entry — triggers initial fee payout, marks as approved.
+     * The fee must fit in what is left of the campaign budget; a $0 fee
+     * creates no payout.
      */
     public function approveRipple(Entry $entry): Entry
     {
         abort_unless($entry->type === 'ripple', 403, 'This entry is not a Ripple entry.');
         abort_unless($entry->status === 'pending_review', 403, 'Only pending entries can be approved.');
+        $this->ensureCampaignIsRunning($entry->campaign);
 
         $payout = null;
 
         $entry = DB::transaction(function () use ($entry, &$payout) {
-            $entry->update([
-                'status' => 'approved',
-                'approved_at' => now(),
-            ]);
+            // Locking the terms serialises approvals, so two can't both spend
+            // the last of the budget.
+            $rippleDetails = CampaignRippleDetail::where('campaign_id', $entry->campaign_id)
+                ->lockForUpdate()
+                ->first();
 
-            $campaign = $entry->campaign;
-            $rippleDetails = $campaign->rippleDetails;
+            $gross = bcadd((string) ($rippleDetails?->initial_fee ?? '0'), '0', 2);
 
             if ($rippleDetails) {
-                $gross = (string) $rippleDetails->initial_fee;
+                $remaining = bcsub((string) $rippleDetails->total_budget, (string) $rippleDetails->budget_spent, 2);
 
+                abort_if(
+                    bccomp($gross, $remaining, 2) > 0,
+                    422,
+                    'There is not enough budget left in this campaign to pay another upfront fee.',
+                );
+            }
+
+            $this->claimStatus($entry, ['pending_review'], [
+                'status' => 'approved',
+                'approved_at' => now(),
+            ], 'Only pending entries can be approved.');
+
+            if ($rippleDetails && bccomp($gross, '0', 2) > 0) {
                 $payout = $this->payoutService->createPayout($entry, 'ripple_initial_fee', $gross);
 
                 EntryRippleEarning::create([
@@ -185,15 +222,33 @@ final readonly class EntryService
 
     /**
      * Approve a Pitch entry — accept the bid, lock escrow.
+     *
+     * The accepted bid (the proposed bid unless the brand names another
+     * price) must sit inside the brand's bid range and, together with every
+     * other accepted bid, inside the budget cap held in escrow.
      */
     public function approvePitch(Entry $entry, ?float $acceptedBid = null): Entry
     {
         abort_unless($entry->type === 'pitch', 403, 'This entry is not a Pitch entry.');
         abort_unless($entry->status === 'pending_review', 403, 'Only pending entries can be approved.');
+        $this->ensureCampaignIsRunning($entry->campaign);
 
         $entry = DB::transaction(function () use ($entry, $acceptedBid) {
+            // Locking the terms serialises acceptances, so two can't share the
+            // last of the budget.
+            $terms = CampaignPitchDetail::where('campaign_id', $entry->campaign_id)
+                ->lockForUpdate()
+                ->first();
+
             $pitchDetails = $entry->pitchDetails;
-            $bid = $acceptedBid ?? (float) ($pitchDetails?->proposed_bid ?? 0);
+            $bid = number_format($acceptedBid ?? (float) ($pitchDetails?->proposed_bid ?? 0), 2, '.', '');
+
+            $this->ensureBidFitsTerms($entry, $terms, $bid);
+
+            $this->claimStatus($entry, ['pending_review'], [
+                'status' => 'approved',
+                'approved_at' => now(),
+            ], 'Only pending entries can be approved.');
 
             if ($pitchDetails) {
                 $pitchDetails->update([
@@ -201,11 +256,6 @@ final readonly class EntryService
                     'bid_accepted_at' => now(),
                 ]);
             }
-
-            $entry->update([
-                'status' => 'approved',
-                'approved_at' => now(),
-            ]);
 
             return $entry->fresh();
         });
@@ -220,34 +270,42 @@ final readonly class EntryService
     }
 
     /**
-     * Confirm a Pitch entry is live — triggers payout.
+     * Pay a live Pitch deal that has no payment yet. Posting pays a deal
+     * automatically (see markLive), so this is only a fallback — e.g. for
+     * entries that went live before automatic payment existed. A deal is
+     * never paid twice.
      */
     public function confirmPitchLive(Entry $entry): Entry
     {
         abort_unless($entry->type === 'pitch', 403);
         abort_unless($entry->status === 'live', 403, 'Entry must be live before confirming.');
 
-        $payout = null;
+        $payout = DB::transaction(function () use ($entry): Payout {
+            // One payment per deal, even if the button is clicked twice at once.
+            Entry::whereKey($entry->id)->lockForUpdate()->first();
 
-        $entry = DB::transaction(function () use ($entry, &$payout) {
-            $pitchDetails = $entry->pitchDetails;
-            $gross = number_format((float) ($pitchDetails?->accepted_bid ?? 0), 2, '.', '');
+            abort_if($this->hasPitchPayment($entry), 403, 'This deal has already been paid.');
 
-            $payout = $this->payoutService->createPayout($entry, 'pitch_payment', $gross);
+            $gross = number_format((float) ($entry->pitchDetails?->accepted_bid ?? 0), 2, '.', '');
 
-            return $entry->fresh();
+            abort_unless((float) $gross > 0, 422, 'This deal has no accepted price to pay.');
+
+            $this->ensureEscrowCanStillPay($entry->campaign, $gross);
+
+            return $this->payoutService->createPayout($entry, 'pitch_payment', $gross);
         });
 
-        if ($payout) {
-            ProcessPayoutJob::dispatch($payout->id);
-        }
+        ProcessPayoutJob::dispatch($payout->id);
 
-        return $entry;
+        return $entry->fresh();
     }
 
     /**
      * Mark an entry as live (creator has posted publicly).
-     * For Pitch entries, automatically releases the payout on posting.
+     * For Pitch entries, automatically releases the payout on posting, so the
+     * creator must give the link to the post.
+     *
+     * @param  array<string, string|null>  $platformUrls  platform id => posted URL
      */
     public function markLive(Entry $entry, array $platformUrls = []): Entry
     {
@@ -257,13 +315,26 @@ final readonly class EntryService
             'Only approved or winning entries can go live.'
         );
 
+        $platformUrls = array_filter($platformUrls, fn (?string $url): bool => filled($url));
+
+        if (
+            $entry->type === 'pitch'
+            && $platformUrls === []
+            && ! $entry->platforms()->whereNotNull('entry_platforms.posted_url')->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'platform_urls' => 'Add the link to your live post before marking it as live.',
+            ]);
+        }
+
         $payout = null;
 
         $entry = DB::transaction(function () use ($entry, $platformUrls, &$payout) {
-            $entry->update([
+            // Claimed in one statement, so a double submit can't pay twice.
+            $this->claimStatus($entry, ['approved', 'won'], [
                 'status' => 'live',
                 'live_at' => now(),
-            ]);
+            ], 'Only approved or winning entries can go live.');
 
             foreach ($platformUrls as $platformId => $url) {
                 $entry->platforms()->updateExistingPivot($platformId, [
@@ -272,11 +343,12 @@ final readonly class EntryService
             }
 
             // Auto-release payout for Pitch entries on posting
-            if ($entry->type === 'pitch') {
+            if ($entry->type === 'pitch' && ! $this->hasPitchPayment($entry)) {
                 $pitchDetails = $entry->pitchDetails ?? $entry->load('pitchDetails')->pitchDetails;
                 $gross = number_format((float) ($pitchDetails?->accepted_bid ?? 0), 2, '.', '');
 
                 if ((float) $gross > 0) {
+                    $this->ensureEscrowCanStillPay($entry->campaign, $gross);
                     $payout = $this->payoutService->createPayout($entry, 'pitch_payment', $gross);
                 }
             }
@@ -358,6 +430,9 @@ final readonly class EntryService
         foreach ($payouts as $payout) {
             ProcessPayoutJob::dispatch($payout->id);
         }
+
+        // e.g. a runner-up prize with no second entry goes back to the brand.
+        $this->escrow->refundUnawardedPrize($campaign);
 
         $fresh = $entry->fresh();
 
@@ -546,9 +621,10 @@ final readonly class EntryService
     }
 
     /**
-     * Validate that a creator can submit to a campaign.
+     * Validate that a creator can submit to a campaign. Public so controllers
+     * can check before storing an upload.
      */
-    private function validateCanSubmit(CreatorProfile $creator, Campaign $campaign): void
+    public function validateCanSubmit(CreatorProfile $creator, Campaign $campaign): void
     {
         abort_unless(
             in_array($campaign->status, ['active', 'closed']),
@@ -608,5 +684,107 @@ final readonly class EntryService
                 abort(403, 'This campaign has reached its maximum number of creators.');
             }
         }
+    }
+
+    /**
+     * Entries can only be approved while the campaign runs: a cancelled
+     * campaign's budget has gone back to the brand.
+     */
+    private function ensureCampaignIsRunning(Campaign $campaign): void
+    {
+        abort_unless(
+            in_array($campaign->status, ['active', 'closed'], true),
+            403,
+            'This campaign is no longer running.'
+        );
+    }
+
+    /**
+     * Move an entry from one of the given statuses in a single conditional
+     * update, so two requests racing on the same entry can't both act on it.
+     *
+     * @param  list<string>  $from
+     * @param  array<string, mixed>  $values
+     */
+    private function claimStatus(Entry $entry, array $from, array $values, string $message): void
+    {
+        $claimed = Entry::whereKey($entry->id)->whereIn('status', $from)->update($values);
+
+        abort_if($claimed === 0, 403, $message);
+
+        $entry->forceFill($values)->syncOriginalAttributes(array_keys($values));
+    }
+
+    /**
+     * An accepted bid must sit inside the brand's bid range and, with the
+     * campaign's other accepted bids, inside the budget cap held in escrow.
+     *
+     * @throws ValidationException
+     */
+    private function ensureBidFitsTerms(Entry $entry, ?CampaignPitchDetail $terms, string $bid): void
+    {
+        if (bccomp($bid, '0', 2) <= 0) {
+            $this->refuseBid('Enter the amount to accept.');
+        }
+
+        if ($terms?->min_bid !== null && bccomp($bid, (string) $terms->min_bid, 2) < 0) {
+            $this->refuseBid("The accepted bid must be at least {$this->money($terms->min_bid)}, the campaign's minimum bid.");
+        }
+
+        if ($terms?->max_bid !== null && bccomp($bid, (string) $terms->max_bid, 2) > 0) {
+            $this->refuseBid("The accepted bid can't be more than {$this->money($terms->max_bid)}, the campaign's maximum bid.");
+        }
+
+        // Escrow holds the budget cap, so accepted bids can never add up to more.
+        $committed = number_format((float) DB::table('entry_pitch_details')
+            ->join('entries', 'entries.id', '=', 'entry_pitch_details.entry_id')
+            ->where('entries.campaign_id', $entry->campaign_id)
+            ->where('entries.id', '!=', $entry->id)
+            ->whereIn('entries.status', ['approved', 'live'])
+            ->sum('entry_pitch_details.accepted_bid'), 2, '.', '');
+
+        $left = bcsub((string) ($terms?->budget_cap ?? '0'), $committed, 2);
+
+        if (bccomp($bid, $left, 2) > 0) {
+            $left = bccomp($left, '0', 2) > 0 ? $left : '0';
+            $this->refuseBid("Accepting this bid would go over the campaign budget: {$this->money($left)} is left.");
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function refuseBid(string $message): never
+    {
+        throw ValidationException::withMessages(['accepted_bid' => $message]);
+    }
+
+    /**
+     * After a cancellation only the money still in escrow (accepted bids
+     * are kept back) can be paid out.
+     */
+    private function ensureEscrowCanStillPay(?Campaign $campaign, string $gross): void
+    {
+        if ($campaign?->status !== 'cancelled') {
+            return;
+        }
+
+        abort_if(
+            bccomp($this->escrow->unspentAmount($campaign), $gross, 2) < 0,
+            403,
+            'This campaign was cancelled and its budget refunded, so this deal can no longer be paid.'
+        );
+    }
+
+    private function hasPitchPayment(Entry $entry): bool
+    {
+        return Payout::where('entry_id', $entry->id)
+            ->where('payout_type', 'pitch_payment')
+            ->exists();
+    }
+
+    private function money(string|float|int $amount): string
+    {
+        return '$'.number_format((float) $amount, 2);
     }
 }
