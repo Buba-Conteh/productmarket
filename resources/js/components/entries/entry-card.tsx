@@ -38,7 +38,7 @@ export function EntryCard({ entry, href }: Props) {
                     thumbnailUrl={entry.campaign?.thumbnail_url}
                     title={entry.campaign?.title ?? 'Campaign'}
                     type={entry.type}
-                    className="h-48"
+                    className="h-48 border-b border-border/50"
                     initialClassName="text-5xl font-bold text-white/20"
                     topOverlay={
                         <>

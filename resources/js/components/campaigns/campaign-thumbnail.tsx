@@ -35,12 +35,7 @@ export function CampaignThumbnail({
     bottomOverlay,
 }: Props) {
     return (
-        <div
-            className={cn(
-                'relative w-full overflow-hidden border-b border-border/50',
-                className,
-            )}
-        >
+        <div className={cn('relative w-full overflow-hidden', className)}>
             {thumbnailUrl ? (
                 <img
                     src={thumbnailUrl}

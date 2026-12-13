@@ -181,7 +181,7 @@ export function CampaignCard({
                         thumbnailUrl={campaign.thumbnail_url}
                         title={campaign.title}
                         type={campaign.type}
-                        className="aspect-[16/10] transition-transform duration-300 group-hover:scale-[1.03]"
+                        className="aspect-[16/10] border-b border-border/50 transition-transform duration-300 group-hover:scale-[1.03]"
                         topOverlay={
                             <>
                                 <div className="flex flex-wrap items-center gap-1.5">
