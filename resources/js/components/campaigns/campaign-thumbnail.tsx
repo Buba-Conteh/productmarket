@@ -35,7 +35,12 @@ export function CampaignThumbnail({
     bottomOverlay,
 }: Props) {
     return (
-        <div className={cn('relative w-full overflow-hidden', className)}>
+        <div
+            className={cn(
+                'relative w-full overflow-hidden border-b border-border/50',
+                className,
+            )}
+        >
             {thumbnailUrl ? (
                 <img
                     src={thumbnailUrl}
@@ -56,9 +61,15 @@ export function CampaignThumbnail({
             )}
 
             {topOverlay && (
-                <div className="absolute top-2 right-2 left-2 flex items-start justify-between">
-                    {topOverlay}
-                </div>
+                <>
+                    <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/45 via-black/15 to-transparent"
+                    />
+                    <div className="absolute top-2.5 right-2.5 left-2.5 flex items-start justify-between gap-2">
+                        {topOverlay}
+                    </div>
+                </>
             )}
 
             {bottomOverlay && (

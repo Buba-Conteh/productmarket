@@ -100,8 +100,8 @@ export function CampaignLivePreview({
             </div>
 
             {/* Simulated Creator Discover Card */}
-            <Card className="overflow-hidden border shadow-sm">
-                <div className="relative aspect-[16/10] w-full overflow-hidden">
+            <Card className="gap-0 overflow-hidden border py-0 shadow-sm">
+                <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-border/50">
                     {thumbnailPreview ? (
                         <img
                             src={thumbnailPreview}
