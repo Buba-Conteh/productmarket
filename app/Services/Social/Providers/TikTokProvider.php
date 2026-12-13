@@ -141,8 +141,10 @@ final class TikTokProvider extends AbstractOAuthProvider
 
         $videoId = $this->extractVideoId($postedUrl);
 
+        // Failures throw rather than report 0 views: a 0 would be saved as the
+        // video's real count.
         if ($videoId === null) {
-            return 0;
+            throw PlatformConnectionException::syncFailed('tiktok', 'The posted link has no TikTok video ID.');
         }
 
         $response = Http::withToken($account->oauth_token)
@@ -151,16 +153,22 @@ final class TikTokProvider extends AbstractOAuthProvider
                 'max_count' => 1,
             ]);
 
-        if ($response->failed()) {
-            return 0;
+        if ($response->failed() || $response->json('error.code', 'ok') !== 'ok') {
+            throw PlatformConnectionException::syncFailed(
+                'tiktok',
+                (string) $response->json('error.message', "HTTP {$response->status()}"),
+            );
         }
 
-        $videos = $response->json('data.videos', []);
-        $video = $videos[0] ?? [];
+        $video = $response->json('data.videos.0');
+
+        if (! is_array($video) || ! isset($video['view_count'])) {
+            throw PlatformConnectionException::syncFailed('tiktok', 'The video was not found on the connected account.');
+        }
 
         $this->lastCommentCount = (int) ($video['comment_count'] ?? 0);
 
-        return (int) ($video['view_count'] ?? 0);
+        return (int) $video['view_count'];
     }
 
     public function getLastCommentCount(): int

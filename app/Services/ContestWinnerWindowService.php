@@ -33,6 +33,7 @@ final readonly class ContestWinnerWindowService
 {
     public function __construct(
         private PayoutService $payoutService,
+        private EscrowService $escrow,
     ) {}
 
     /**
@@ -133,6 +134,9 @@ final readonly class ContestWinnerWindowService
         foreach ($result['payouts'] as $payout) {
             ProcessPayoutJob::dispatch($payout->id);
         }
+
+        // Whatever the split did not award goes back to the brand.
+        $this->escrow->refundUnawardedPrize($campaign);
 
         Entry::whereIn('id', array_keys($result['shares']))
             ->with('creator.user', 'campaign')

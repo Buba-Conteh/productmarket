@@ -68,7 +68,8 @@ final class StoreCampaignRequest extends FormRequest
         }
 
         if ($type === 'ripple') {
-            $rules['initial_fee'] = ['required', 'numeric', 'min:0'];
+            // Every approval pays the fee from the budget held in escrow.
+            $rules['initial_fee'] = ['required', 'numeric', 'min:0', 'lte:total_budget'];
             $rules['rpm_rate'] = ['required', 'numeric', 'min:0.01'];
             $rules['milestone_interval'] = ['required', 'integer', 'min:1000'];
             $rules['max_payout_per_creator'] = ['nullable', 'numeric', 'min:0'];
@@ -92,6 +93,9 @@ final class StoreCampaignRequest extends FormRequest
      */
     public function messages(): array
     {
-        return $this->deadlineMessages();
+        return [
+            ...$this->deadlineMessages(),
+            'initial_fee.lte' => "The upfront fee per creator can't be more than the total campaign budget.",
+        ];
     }
 }

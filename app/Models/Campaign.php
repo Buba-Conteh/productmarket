@@ -107,9 +107,14 @@ final class Campaign extends Model
         return $this->hasMany(Entry::class);
     }
 
+    /**
+     * The campaign's current deposit. A cancelled campaign that is republished
+     * takes a fresh deposit, so older rows can exist; this is always the latest.
+     * Qualify columns when selecting a subset (the relation joins a subquery).
+     */
     public function escrowTransaction(): HasOne
     {
-        return $this->hasOne(EscrowTransaction::class);
+        return $this->hasOne(EscrowTransaction::class)->latestOfMany();
     }
 
     public function payouts(): HasMany

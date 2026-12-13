@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Campaign;
+use App\Services\EscrowService;
 use App\Services\PayoutService;
 use App\Services\Social\ViewSyncService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ final class ResolveContestDeadlineJob implements ShouldQueue
 
     public function __construct(public readonly string $campaignId) {}
 
-    public function handle(ViewSyncService $sync, PayoutService $payouts): void
+    public function handle(ViewSyncService $sync, PayoutService $payouts, EscrowService $escrow): void
     {
         $campaign = Campaign::query()
             ->with(['contestDetails', 'entries.platforms', 'entries.creator'])
@@ -100,5 +101,8 @@ final class ResolveContestDeadlineJob implements ShouldQueue
         foreach ($createdPayouts as $payout) {
             ProcessPayoutJob::dispatch($payout->id);
         }
+
+        // e.g. a runner-up prize with no second entry goes back to the brand.
+        $escrow->refundUnawardedPrize($campaign);
     }
 }

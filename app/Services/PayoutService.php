@@ -24,7 +24,7 @@ final readonly class PayoutService
 {
     private StripeClient $stripe;
 
-    public function __construct()
+    public function __construct(private EscrowService $escrow)
     {
         $secret = config('cashier.secret');
 
@@ -44,16 +44,21 @@ final readonly class PayoutService
     /**
      * Calculate gross → fee → net amounts using a given fee percentage.
      * Uses string arithmetic via bcmath to avoid floating-point drift.
+     *
+     * The fee is rounded to the cent (half up) and the creator gets the rest,
+     * so fee + net always add up to the gross exactly.
      */
     public function calculateAmounts(string $gross, string $feePct): PayoutAmounts
     {
-        $fee = bcdiv(bcmul($gross, $feePct, 6), '100', 6);
-        $net = bcsub($gross, $fee, 6);
+        $gross = bcadd($gross, '0', 2);
+        $exactFee = bcdiv(bcmul($gross, $feePct, 6), '100', 6);
+        // bcmath truncates to the scale, so adding half a cent rounds half up.
+        $fee = bcadd($exactFee, '0.005', 2);
 
         return new PayoutAmounts(
-            gross: number_format((float) $gross, 2, '.', ''),
-            fee: number_format((float) $fee, 2, '.', ''),
-            net: number_format((float) $net, 2, '.', ''),
+            gross: $gross,
+            fee: $fee,
+            net: bcsub($gross, $fee, 2),
             feePct: $feePct,
         );
     }
@@ -192,8 +197,11 @@ final readonly class PayoutService
      *
      * On failure: marks payout as failed and records the reason. Does not throw —
      * callers should check payout->status after calling this method.
+     *
+     * $ignoreMinimum sends a payout held below the minimum payout threshold
+     * once another payout has taken the creator's balance over it.
      */
-    public function executeTransfer(Payout $payout): void
+    public function executeTransfer(Payout $payout, bool $ignoreMinimum = false): void
     {
         $creator = $payout->creator;
 
@@ -212,7 +220,9 @@ final readonly class PayoutService
 
         // Reimbursements repay money the creator already spent for the brand,
         // so they are never held back by the minimum payout threshold.
-        if (! $isReimbursement && $minPayout > 0 && (float) $creator->pending_earnings < $minPayout) {
+        $minimumApplies = ! $isReimbursement && $minPayout > 0;
+
+        if ($minimumApplies && ! $ignoreMinimum && (float) $creator->pending_earnings < $minPayout) {
             // Balance below minimum — hold payout until threshold is reached.
             return;
         }
@@ -232,22 +242,17 @@ final readonly class PayoutService
 
         $payout->refresh();
 
+        // Nothing to send (a $0 payout): settle it without a Stripe transfer,
+        // which Stripe would reject for having no amount.
+        if (bccomp((string) $payout->net_amount, '0', 2) <= 0) {
+            $this->recordPaid($payout, null, $creator, $isReimbursement);
+
+            return;
+        }
+
         try {
-            // Referral bonuses have no campaign or entry, so those keys are dropped.
             $transfer = $this->stripe->transfers->create(
-                array_filter([
-                    'amount' => $this->toStripeAmounts($payout->net_amount),
-                    'currency' => 'usd',
-                    'destination' => $creator->stripe_connect_id,
-                    'transfer_group' => $payout->campaign_id,
-                    'metadata' => array_filter([
-                        'payout_id' => $payout->id,
-                        'entry_id' => $payout->entry_id,
-                        'referral_id' => $payout->referral_id,
-                        'product_claim_id' => $payout->product_claim_id,
-                        'payout_type' => $payout->payout_type,
-                    ]),
-                ]),
+                $this->transferParams($payout, $creator),
                 // Scoped to the attempt: a network-level resend of this attempt is
                 // deduplicated, but a later retry is a genuinely new transfer
                 // instead of Stripe replaying the earlier failure.
@@ -264,10 +269,75 @@ final readonly class PayoutService
             return;
         }
 
-        DB::transaction(function () use ($payout, $transfer, $creator, $isReimbursement): void {
+        $this->recordPaid($payout, $transfer->id, $creator, $isReimbursement);
+
+        // Notify creator of successful payout
+        $creatorUser = $creator->user ?? null;
+        if ($creatorUser) {
+            $creatorUser->notify(new PayoutProcessed($payout->fresh()));
+        }
+
+        // This payout took the balance over the minimum, so send everything
+        // that was held below it too — otherwise the rest stays stranded.
+        if ($minimumApplies && ! $ignoreMinimum) {
+            $this->releaseHeldBelowMinimum($creator, $payout);
+        }
+    }
+
+    /**
+     * The Stripe transfer request. Referral bonuses have no campaign or entry,
+     * so those keys are left out; the amount is always sent.
+     *
+     * @return array<string, mixed>
+     */
+    private function transferParams(Payout $payout, CreatorProfile $creator): array
+    {
+        $params = [
+            'amount' => $this->toStripeAmounts($payout->net_amount),
+            'currency' => 'usd',
+            'destination' => $creator->stripe_connect_id,
+        ];
+
+        if ($payout->campaign_id !== null) {
+            $params['transfer_group'] = $payout->campaign_id;
+        }
+
+        $params['metadata'] = array_filter([
+            'payout_id' => $payout->id,
+            'entry_id' => $payout->entry_id,
+            'referral_id' => $payout->referral_id,
+            'product_claim_id' => $payout->product_claim_id,
+            'payout_type' => $payout->payout_type,
+        ]);
+
+        return $params;
+    }
+
+    /**
+     * Send every other payout held for this creator below the minimum payout.
+     * Payouts waiting for an automatic retry keep their schedule.
+     */
+    private function releaseHeldBelowMinimum(CreatorProfile $creator, Payout $sent): void
+    {
+        $creator->payouts()
+            ->where('status', 'pending')
+            ->whereKeyNot($sent->id)
+            ->where('retry_count', 0)
+            ->get()
+            ->each(fn (Payout $held) => $this->executeTransfer($held, ignoreMinimum: true));
+    }
+
+    /**
+     * Mark a payout paid and move its money: out of the creator's pending
+     * balance, into earnings (content payouts only), and out of either the
+     * product funding pool or the campaign's escrow.
+     */
+    private function recordPaid(Payout $payout, ?string $transferId, CreatorProfile $creator, bool $isReimbursement): void
+    {
+        DB::transaction(function () use ($payout, $transferId, $creator, $isReimbursement): void {
             $payout->update([
                 'status' => 'paid',
-                'stripe_transfer_id' => $transfer->id,
+                'stripe_transfer_id' => $transferId,
                 'failure_reason' => null,
                 'paid_at' => now(),
             ]);
@@ -303,19 +373,11 @@ final readonly class PayoutService
                 return;
             }
 
-            // Track how much escrow has been released for this campaign.
-            // Referral bonuses are platform-funded and never touch escrow.
-            $payout->campaign?->escrowTransaction?->increment(
-                'total_released',
-                (float) $payout->gross_amount,
-            );
+            // Track how much escrow has been released for this campaign (and
+            // move its status on). Referral bonuses are platform-funded and
+            // never touch escrow.
+            $this->escrow->release($payout);
         });
-
-        // Notify creator of successful payout
-        $creatorUser = $creator->user ?? null;
-        if ($creatorUser) {
-            $creatorUser->notify(new PayoutProcessed($payout->fresh()));
-        }
     }
 
     /**

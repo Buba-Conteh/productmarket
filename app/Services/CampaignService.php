@@ -15,13 +15,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Cashier\Exceptions\IncompletePayment;
 use Stripe\Exception\ApiErrorException;
-use Stripe\StripeClient;
 
 final class CampaignService
 {
     public function __construct(
         private readonly ProductFulfillmentService $productFulfillment,
         private readonly ProductFundingService $productFunding,
+        private readonly EscrowService $escrow,
     ) {}
 
     /**
@@ -233,6 +233,10 @@ final class CampaignService
 
     /**
      * Cancel a campaign — refunds unspent escrow budget to the brand.
+     *
+     * Money owed to creators is kept in escrow: payouts not yet transferred
+     * and accepted Pitch bids not yet paid (an accepted bid is locked in
+     * escrow). Nothing new is approved or paid after cancelling.
      */
     public function cancel(Campaign $campaign): Campaign
     {
@@ -246,16 +250,16 @@ final class CampaignService
             $escrow = $campaign->escrowTransaction;
 
             if ($escrow && $escrow->status !== 'refunded') {
-                $refundable = (float) $escrow->total_held - (float) $escrow->total_released;
+                $refundable = $this->escrow->refundableOnCancel($campaign, $escrow);
 
                 $stripeRefundId = null;
 
-                if ($refundable > 0) {
+                if (bccomp($refundable, '0', 2) > 0) {
                     $stripeRefundId = $this->issueStripeRefund($escrow, $refundable);
                 }
 
                 $escrow->update([
-                    'total_refunded' => $refundable,
+                    'total_refunded' => bcadd((string) $escrow->total_refunded, $refundable, 2),
                     'stripe_refund_id' => $stripeRefundId,
                     'status' => 'refunded',
                     'refunded_at' => now(),
@@ -354,29 +358,10 @@ final class CampaignService
      * Issue a Stripe refund for unspent escrow. Returns the Stripe refund ID on success.
      * Skips silently for placeholder PaymentIntent IDs (pre-Stripe-integration campaigns).
      */
-    private function issueStripeRefund(EscrowTransaction $escrow, float $refundable): ?string
+    private function issueStripeRefund(EscrowTransaction $escrow, string $refundable): ?string
     {
-        // Placeholder IDs are set during publish() until real Stripe escrow is wired up.
-        if (str_starts_with($escrow->stripe_payment_intent_id, 'pending_')) {
-            return null;
-        }
-
         try {
-            $secret = config('cashier.secret');
-            if (! $secret || ! str_starts_with($secret, 'sk_')) {
-                throw new \RuntimeException('Invalid or missing Stripe secret key.');
-            }
-            $stripe = new StripeClient($secret);
-            $refund = $stripe->refunds->create([
-                'payment_intent' => $escrow->stripe_payment_intent_id,
-                'amount' => (int) round($refundable * 100),
-                'metadata' => [
-                    'campaign_id' => $escrow->campaign_id,
-                    'escrow_id' => $escrow->id,
-                ],
-            ]);
-
-            return $refund->id;
+            return $this->escrow->refundToBrand($escrow, $refundable);
         } catch (ApiErrorException $e) {
             Log::error('Stripe escrow refund failed', [
                 'escrow_id' => $escrow->id,
@@ -405,7 +390,7 @@ final class CampaignService
                 'contestDetails',
                 'rippleDetails',
                 'pitchDetails',
-                'escrowTransaction:id,campaign_id,status,total_held,total_released,total_refunded',
+                'escrowTransaction:escrow_transactions.id,escrow_transactions.campaign_id,escrow_transactions.status,escrow_transactions.total_held,escrow_transactions.total_released,escrow_transactions.total_refunded',
                 'productPolicy',
             ])
             ->withCount('entries')
@@ -441,7 +426,7 @@ final class CampaignService
                 'pitchDetails',
                 // Status only — powers the "Escrow funded" badge without
                 // exposing Stripe IDs or amounts to creators.
-                'escrowTransaction:id,campaign_id,status',
+                'escrowTransaction:escrow_transactions.id,escrow_transactions.campaign_id,escrow_transactions.status',
                 // Powers the "Free product" badge.
                 'productPolicy',
             ])
@@ -464,9 +449,11 @@ final class CampaignService
         }
 
         if (! empty($filters['search'])) {
-            $query->where(function ($q) use ($filters) {
-                $q->where('title', 'ilike', '%'.$filters['search'].'%')
-                    ->orWhere('brief', 'ilike', '%'.$filters['search'].'%');
+            // whereLike is case-insensitive on every database (ilike on PostgreSQL).
+            $search = '%'.$filters['search'].'%';
+            $query->where(function ($q) use ($search) {
+                $q->whereLike('title', $search)
+                    ->orWhereLike('brief', $search);
             });
         }
 
@@ -534,6 +521,12 @@ final class CampaignService
         $escrowAmount = $this->calculateEscrowAmount($campaign);
         if ($escrowAmount <= 0) {
             $errors[] = 'Campaign budget must be greater than zero.';
+        }
+
+        // Drafts saved before this was validated on the form.
+        $ripple = $campaign->type === 'ripple' ? $campaign->rippleDetails : null;
+        if ($ripple && bccomp((string) $ripple->initial_fee, (string) $ripple->total_budget, 2) > 0) {
+            $errors[] = "The upfront fee per creator can't be more than the total campaign budget.";
         }
 
         if (! empty($errors)) {

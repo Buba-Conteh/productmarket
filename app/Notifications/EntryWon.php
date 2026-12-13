@@ -28,14 +28,41 @@ final class EntryWon extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $campaignTitle = $this->entry->campaign->title;
-        $prize = $this->entry->campaign->contestDetail->prize_amount ?? 0;
 
         return (new MailMessage)
             ->subject("You won the contest — {$campaignTitle} 🎉")
             ->greeting("Congratulations {$notifiable->name}!")
             ->line("Your entry won the **{$campaignTitle}** contest.")
-            ->line("Prize: \${$prize} will be transferred to your account.")
+            ->line($this->prizeLine())
             ->action('View Entry', url("/entries/{$this->entry->id}"));
+    }
+
+    /**
+     * The prize as booked on the winner's payout, with what they receive
+     * after the platform fee; the campaign's prize if there is no payout yet.
+     */
+    private function prizeLine(): string
+    {
+        $payout = $this->entry->payouts()
+            ->where('payout_type', 'contest_prize')
+            ->latest()
+            ->first();
+
+        if ($payout === null) {
+            $prize = $this->money($this->entry->campaign->contestDetails?->prize_amount ?? 0);
+
+            return "Your prize of {$prize} will be transferred to your account.";
+        }
+
+        $gross = $this->money($payout->gross_amount);
+        $net = $this->money($payout->net_amount);
+
+        return "Your prize of {$gross} ({$net} after the platform fee) will be transferred to your account.";
+    }
+
+    private function money(string|float|int $amount): string
+    {
+        return '$'.number_format((float) $amount, 2);
     }
 
     /** @return array<string, mixed> */
