@@ -46,7 +46,9 @@ final readonly class ContentLibraryService
     public function campaignsWithOwnedVideos(BrandProfile $brand): array
     {
         return $brand->campaigns()
-            ->whereHas('entries', fn ($q) => $q->whereNotNull('rights_transferred_at'))
+            ->whereHas('entries', fn ($q) => $q
+                ->whereNotNull('rights_transferred_at')
+                ->whereNotNull('video_url'))
             ->orderBy('title')
             ->get(['id', 'title'])
             ->map(fn ($c) => ['id' => $c->id, 'title' => $c->title])

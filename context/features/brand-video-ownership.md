@@ -62,11 +62,23 @@ ads, with the right to edit.
 `tests/Feature/Entry/BrandVideoOwnershipTest.php` — consent required/not
 required, consent recorded, ownership transfers on payout only with consent,
 download allowed for owner / blocked before transfer / blocked for other brands,
-library lists only the brand's owned videos.
+library lists only the brand's owned videos, campaign filter skips campaigns
+with no downloadable video.
+
+## Follow-ups done (fix/content-library-followups)
+
+- `campaignsWithOwnedVideos()` now also requires `video_url`, matching
+  `ownedEntries()`, so an empty campaign can't appear in the filter.
+- Terms §8 now has an "Ad usage rights (ownership transfer)" clause. Its
+  trigger matches the code: ownership moves when the payout is **created**
+  (escrow already funded), even if the transfer to the creator is still held.
+  Have a lawyer review the wording before production.
+- `.github/workflows/tests.yml` now runs on pushes/PRs to `staging`.
+- `BillingService::creatorHasProAccess()` docblock: future Pro perks must use
+  it, not `creatorPlanKey() === 'pro'`.
 
 ## Notes / follow-ups
 
 - Entries submitted before a campaign had ad usage rights are never covered.
-- Terms of service should get a clause describing the ownership transfer.
 - Agency team members (non-owner brand users) can't access the library yet —
   same rule as the rest of the brand entry pages (`brandProfile` owner only).

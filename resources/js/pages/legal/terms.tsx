@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 
-const LAST_UPDATED = 'April 29, 2026';
+const LAST_UPDATED = 'December 11, 2026';
 
 const sections = [
     {
@@ -33,7 +33,9 @@ const sections = [
     },
     {
         title: '8. Content & Intellectual Property',
-        body: `Creators retain ownership of content they produce. By submitting content through the Platform, creators grant Trendko and the sponsoring brand a non-exclusive, royalty-free licence to display and promote that content in connection with the campaign. Brands retain ownership of their campaign briefs, logos, and brand assets. Neither party may use the other's content outside the scope of the campaign without express written consent.`,
+        body: `Creators retain ownership of content they produce. By submitting content through the Platform, creators grant Trendko and the sponsoring brand a non-exclusive, royalty-free licence to display and promote that content in connection with the campaign. Brands retain ownership of their campaign briefs, logos, and brand assets. Neither party may use the other's content outside the scope of the campaign without express written consent, except as set out below for campaigns with ad usage rights.
+
+Ad usage rights (ownership transfer). A brand may mark a campaign as requiring ad usage rights. Creators must expressly accept this before submitting an entry to such a campaign. For those entries, when the deal completes (meaning the payout for that entry is created, such as a contest prize, Ripple initial fee or milestone, or accepted Pitch payment), full ownership of the submitted video, including all copyright and related rights, transfers to the sponsoring brand. The transfer happens at that moment even if the funds are still on their way to the creator, for example while a payout is held below the minimum payout threshold or until the creator finishes Stripe Connect onboarding, because the brand has already funded the payment in escrow. From then on, the brand may download, edit, post and run the video as organic content or paid advertising on any channel, worldwide and in perpetuity, without further payment or attribution. The creator confirms they have the right to transfer the video, including any music, footage or likenesses it contains, and keeps the right to show it in their portfolio on the Platform. Entries that never result in a payout stay owned by the creator under the licence above.`,
     },
     {
         title: '9. Prohibited Conduct',
@@ -118,7 +120,7 @@ export default function Terms() {
                                 <h2 className="mb-3 text-xl font-semibold">
                                     {section.title}
                                 </h2>
-                                <p className="leading-relaxed text-gray-600 dark:text-gray-300">
+                                <p className="leading-relaxed whitespace-pre-line text-gray-600 dark:text-gray-300">
                                     {section.body}
                                 </p>
                             </section>
