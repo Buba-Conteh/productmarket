@@ -45,25 +45,11 @@ final class CreatorCampaignController extends Controller
                 ->toArray();
         }
 
-        $rawTypeCounts = Campaign::query()
-            ->where('status', 'active')
-            ->selectRaw('type, count(*) as count')
-            ->groupBy('type')
-            ->pluck('count', 'type')
-            ->map(fn ($count): int => (int) $count)
-            ->all();
-
-        $typeCounts = [
-            'all' => array_sum($rawTypeCounts),
-            'contest' => $rawTypeCounts['contest'] ?? 0,
-            'ripple' => $rawTypeCounts['ripple'] ?? 0,
-            'pitch' => $rawTypeCounts['pitch'] ?? 0,
-        ];
-
         return Inertia::render('campaigns/creator/index', [
             'campaigns' => $campaigns,
             'filters' => $filters,
-            'typeCounts' => $typeCounts,
+            'typeCounts' => $this->campaignService->discoveryTypeCounts($filters),
+            'openTotal' => $this->campaignService->openCampaignCount(),
             'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'enteredCampaignIds' => $enteredCampaignIds,

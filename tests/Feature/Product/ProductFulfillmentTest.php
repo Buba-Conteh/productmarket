@@ -227,6 +227,31 @@ it('filters the discovery feed to campaigns with a free product', function () {
             ->where('campaigns.data.0.product_policy.product_name', 'Glow Serum'));
 });
 
+it('counts discovery type tabs with every filter except the type itself', function () {
+    $brand = productBrand();
+    productCampaign($brand);
+    productCampaign($brand, type: 'contest');
+    productCampaign($brand, type: 'contest', status: 'draft');
+    Campaign::create([
+        'brand_profile_id' => $brand->brandProfile->id,
+        'type' => 'ripple',
+        'title' => 'No Product',
+        'brief' => 'b',
+        'requirements' => [],
+        'required_hashtags' => [],
+        'inspiration_links' => [],
+        'platform_fee_pct' => 15,
+        'status' => 'active',
+    ]);
+
+    $this->actingAs(productCreator()->user)
+        ->get(route('campaigns.creator.index', ['free_product' => '1', 'type' => 'ripple']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('campaigns.data', 1)
+            ->where('typeCounts', ['all' => 2, 'contest' => 1, 'ripple' => 1, 'pitch' => 0])
+            ->where('openTotal', 3));
+});
+
 // ── Request & approval ───────────────────────────────────────────────────
 
 it('requires creators to accept the terms when requesting', function () {

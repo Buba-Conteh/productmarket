@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, RotateCcw, Search, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CampaignCard } from '@/components/campaigns/campaign-card';
 import { DiscoveryToolbar } from '@/components/campaigns/discovery-toolbar';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -13,6 +13,7 @@ type Props = {
     campaigns: PaginatedData<Campaign>;
     filters: Record<string, string | undefined>;
     typeCounts?: Record<string, number>;
+    openTotal?: number;
     platforms: Platform[];
     contentTypes?: ContentType[];
     enteredCampaignIds: string[];
@@ -23,6 +24,7 @@ export default function CreatorCampaignDiscovery({
     campaigns,
     filters,
     typeCounts = {},
+    openTotal,
     platforms,
     contentTypes = [],
     enteredCampaignIds,
@@ -31,12 +33,25 @@ export default function CreatorCampaignDiscovery({
     const [search, setSearch] = useState(filters.search ?? '');
     const [isFiltering, setIsFiltering] = useState(false);
 
+    // Latest filters, including ones requested but not yet loaded, so a
+    // debounced search can't undo a filter clicked while it was waiting.
+    const latestFilters = useRef(filters);
+
+    useEffect(() => {
+        latestFilters.current = filters;
+    }, [filters]);
+
     function applyFilter(key: string, value: string | undefined) {
-        const newFilters = { ...filters, [key]: value || undefined };
+        const newFilters = {
+            ...latestFilters.current,
+            [key]: value || undefined,
+        };
 
         if (!value) {
             delete newFilters[key];
         }
+
+        latestFilters.current = newFilters;
 
         router.get('/discover', newFilters, {
             preserveState: true,
@@ -48,6 +63,7 @@ export default function CreatorCampaignDiscovery({
 
     function clearAllFilters() {
         setSearch('');
+        latestFilters.current = {};
         router.get(
             '/discover',
             {},
@@ -69,7 +85,7 @@ export default function CreatorCampaignDiscovery({
         (filters.sort && filters.sort !== 'latest'),
     );
 
-    const liveTotal = typeCounts.all ?? campaigns.total;
+    const liveTotal = openTotal ?? campaigns.total;
 
     return (
         <>
