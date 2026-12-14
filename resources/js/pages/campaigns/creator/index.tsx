@@ -1,91 +1,91 @@
-import { Head, router } from '@inertiajs/react';
-import {
-    Compass,
-    Megaphone,
-    Package,
-    RotateCcw,
-    Search,
-    TrendingUp,
-    Trophy,
-    X,
-} from 'lucide-react';
-import { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import { ArrowRight, RotateCcw, Search, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { CampaignCard } from '@/components/campaigns/campaign-card';
+import { DiscoveryToolbar } from '@/components/campaigns/discovery-toolbar';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PaginationNav } from '@/components/shared/pagination-nav';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import type { Campaign, PaginatedData, Platform } from '@/types';
+import type { Campaign, ContentType, PaginatedData, Platform } from '@/types';
 
 type Props = {
     campaigns: PaginatedData<Campaign>;
     filters: Record<string, string | undefined>;
+    typeCounts?: Record<string, number>;
+    openTotal?: number;
     platforms: Platform[];
+    contentTypes?: ContentType[];
     enteredCampaignIds: string[];
     applicationStatuses: Record<string, string>;
 };
 
-const TYPE_TABS = [
-    { value: 'all', label: 'All campaigns', icon: Compass },
-    { value: 'contest', label: 'Contest', icon: Trophy },
-    { value: 'ripple', label: 'Ripple', icon: TrendingUp },
-    { value: 'pitch', label: 'Pitch', icon: Megaphone },
-] as const;
-
-const SORT_OPTIONS = [
-    { value: 'latest', label: 'Newest first' },
-    { value: 'deadline', label: 'Ending soonest' },
-    { value: 'popular', label: 'Most entries' },
-];
-
 export default function CreatorCampaignDiscovery({
     campaigns,
     filters,
+    typeCounts = {},
+    openTotal,
     platforms,
+    contentTypes = [],
     enteredCampaignIds,
     applicationStatuses,
 }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
+    const [isFiltering, setIsFiltering] = useState(false);
+
+    // Latest filters, including ones requested but not yet loaded, so a
+    // debounced search can't undo a filter clicked while it was waiting.
+    const latestFilters = useRef(filters);
+
+    useEffect(() => {
+        latestFilters.current = filters;
+    }, [filters]);
 
     function applyFilter(key: string, value: string | undefined) {
-        const newFilters = { ...filters, [key]: value || undefined };
+        const newFilters = {
+            ...latestFilters.current,
+            [key]: value || undefined,
+        };
 
         if (!value) {
             delete newFilters[key];
         }
 
+        latestFilters.current = newFilters;
+
         router.get('/discover', newFilters, {
             preserveState: true,
+            preserveScroll: true,
+            onStart: () => setIsFiltering(true),
+            onFinish: () => setIsFiltering(false),
         });
     }
 
     function clearAllFilters() {
         setSearch('');
-        router.get('/discover', {}, { preserveState: true });
+        latestFilters.current = {};
+        router.get(
+            '/discover',
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onStart: () => setIsFiltering(true),
+                onFinish: () => setIsFiltering(false),
+            },
+        );
     }
 
-    function handleSearch(e: React.SyntheticEvent) {
-        e.preventDefault();
-        applyFilter('search', search.trim() || undefined);
-    }
-
-    const activeType = filters.type ?? 'all';
     const hasActiveFilters = Boolean(
         filters.search ||
         filters.type ||
         filters.platform_id ||
+        filters.content_type_id ||
         filters.free_product ||
         (filters.sort && filters.sort !== 'latest'),
     );
+
+    const liveTotal = openTotal ?? campaigns.total;
 
     return (
         <>
@@ -93,189 +93,53 @@ export default function CreatorCampaignDiscovery({
 
             <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
                 {/* Marketplace header */}
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2.5">
-                            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                                Discover campaigns
-                            </h1>
-                            <Badge
-                                variant="secondary"
-                                className="rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums"
-                            >
-                                {campaigns.total} live
-                            </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                            Escrow-funded brand briefs with clear take-home pay.
-                            Pick a brief, create your video, and get paid.
+                <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                    <div className="space-y-1.5">
+                        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                            Discover campaigns
+                        </h1>
+                        <p className="max-w-xl text-sm text-muted-foreground">
+                            Escrow-funded brand briefs with transparent
+                            take-home pay. Pick a brief, film your video, and
+                            get paid.
                         </p>
                     </div>
-                </div>
 
-                {/* Unified marketplace toolbar */}
-                <div className="space-y-3 rounded-2xl border bg-card p-3 shadow-xs sm:p-4">
-                    {/* Top row: campaign type pills + search */}
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                        <div
-                            role="tablist"
-                            aria-label="Campaign type"
-                            className="flex items-center gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1"
-                        >
-                            {TYPE_TABS.map((tab) => {
-                                const Icon = tab.icon;
-                                const active = activeType === tab.value;
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 text-xs font-medium text-foreground tabular-nums shadow-2xs">
+                            <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            {liveTotal} open{' '}
+                            {liveTotal === 1 ? 'brief' : 'briefs'}
+                        </span>
 
-                                return (
-                                    <button
-                                        key={tab.value}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={active}
-                                        onClick={() =>
-                                            applyFilter(
-                                                'type',
-                                                tab.value === 'all'
-                                                    ? undefined
-                                                    : tab.value,
-                                            )
-                                        }
-                                        className={cn(
-                                            'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all',
-                                            active
-                                                ? 'bg-background text-foreground shadow-xs'
-                                                : 'text-muted-foreground hover:text-foreground',
-                                        )}
-                                    >
-                                        <Icon
-                                            className={cn(
-                                                'size-3.5',
-                                                active && 'text-primary',
-                                            )}
-                                        />
-                                        {tab.label}
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        <form
-                            onSubmit={handleSearch}
-                            className="flex flex-1 items-center gap-2 lg:max-w-md"
-                        >
-                            <div className="relative flex-1">
-                                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                                <Input
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Search brands, products, or briefs..."
-                                    className="pr-8 pl-9"
-                                />
-                                {search && (
-                                    <button
-                                        type="button"
-                                        aria-label="Clear search"
-                                        onClick={() => {
-                                            setSearch('');
-                                            applyFilter('search', undefined);
-                                        }}
-                                        className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                    >
-                                        <X className="size-3.5" />
-                                    </button>
-                                )}
-                            </div>
-                            <Button type="submit" size="sm" variant="secondary">
-                                Search
-                            </Button>
-                        </form>
-                    </div>
-
-                    {/* Secondary filter row */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Select
-                                value={filters.platform_id ?? 'all'}
-                                onValueChange={(v) =>
-                                    applyFilter(
-                                        'platform_id',
-                                        v === 'all' ? undefined : v,
-                                    )
-                                }
-                            >
-                                <SelectTrigger className="h-9 w-[155px] text-xs">
-                                    <SelectValue placeholder="All platforms" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">
-                                        All platforms
-                                    </SelectItem>
-                                    {platforms.map((p) => (
-                                        <SelectItem key={p.id} value={p.id}>
-                                            {p.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-
+                        {enteredCampaignIds.length > 0 && (
                             <Button
-                                type="button"
+                                asChild
                                 size="sm"
-                                variant={
-                                    filters.free_product ? 'default' : 'outline'
-                                }
-                                aria-pressed={Boolean(filters.free_product)}
-                                onClick={() =>
-                                    applyFilter(
-                                        'free_product',
-                                        filters.free_product ? undefined : '1',
-                                    )
-                                }
-                                className="h-9 gap-1.5 text-xs"
+                                variant="outline"
+                                className="h-8 gap-1.5 rounded-full px-3 text-xs"
                             >
-                                <Package className="size-3.5" />
-                                Free product
+                                <Link href="/entries">
+                                    My entries ({enteredCampaignIds.length})
+                                    <ArrowRight className="size-3" />
+                                </Link>
                             </Button>
-
-                            {hasActiveFilters && (
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={clearAllFilters}
-                                    className="h-9 gap-1.5 text-xs text-muted-foreground"
-                                >
-                                    <RotateCcw className="size-3.5" />
-                                    Reset
-                                </Button>
-                            )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <span className="hidden text-xs text-muted-foreground sm:inline">
-                                Sort
-                            </span>
-                            <Select
-                                value={filters.sort ?? 'latest'}
-                                onValueChange={(v) => applyFilter('sort', v)}
-                            >
-                                <SelectTrigger className="h-9 w-[155px] text-xs">
-                                    <SelectValue placeholder="Sort by" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {SORT_OPTIONS.map((opt) => (
-                                        <SelectItem
-                                            key={opt.value}
-                                            value={opt.value}
-                                        >
-                                            {opt.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
+                        )}
                     </div>
-                </div>
+                </header>
+
+                {/* Filter & search toolbar */}
+                <DiscoveryToolbar
+                    filters={filters}
+                    search={search}
+                    onSearchChange={setSearch}
+                    typeCounts={typeCounts}
+                    platforms={platforms}
+                    contentTypes={contentTypes}
+                    totalResults={campaigns.total}
+                    onFilterChange={applyFilter}
+                    onClearAll={clearAllFilters}
+                />
 
                 {/* Campaign grid */}
                 {campaigns.data.length === 0 ? (
@@ -302,7 +166,13 @@ export default function CreatorCampaignDiscovery({
                         }
                     />
                 ) : (
-                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        aria-busy={isFiltering}
+                        className={cn(
+                            'grid gap-5 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-3',
+                            isFiltering && 'pointer-events-none opacity-60',
+                        )}
+                    >
                         {campaigns.data.map((campaign) => (
                             <CampaignCard
                                 key={campaign.id}

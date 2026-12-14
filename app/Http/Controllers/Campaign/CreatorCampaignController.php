@@ -48,6 +48,8 @@ final class CreatorCampaignController extends Controller
         return Inertia::render('campaigns/creator/index', [
             'campaigns' => $campaigns,
             'filters' => $filters,
+            'typeCounts' => $this->campaignService->discoveryTypeCounts($filters),
+            'openTotal' => $this->campaignService->openCampaignCount(),
             'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'enteredCampaignIds' => $enteredCampaignIds,

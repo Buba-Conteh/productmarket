@@ -14,6 +14,7 @@ use App\Models\PlatformSetting;
 use App\Notifications\CampaignCancelled;
 use App\Notifications\CampaignClosed;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -516,7 +517,64 @@ final class CampaignService
             ])
             ->withCount('entries');
 
-        if (! empty($filters['type'])) {
+        $this->applyDiscoveryFilters($query, $filters);
+
+        $sortBy = $filters['sort'] ?? 'latest';
+        match ($sortBy) {
+            'deadline' => $query->orderByRaw('deadline IS NULL, deadline ASC'),
+            'popular' => $query->orderBy('entries_count', 'desc'),
+            default => $query->latest(),
+        };
+
+        return $query->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * Active campaign counts per type for the discovery type tabs.
+     *
+     * Every discovery filter except the type itself is applied, so each tab
+     * shows how many results it would return with the current filters.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{all: int, contest: int, ripple: int, pitch: int}
+     */
+    public function discoveryTypeCounts(array $filters = []): array
+    {
+        $query = Campaign::query()->where('status', 'active');
+
+        $this->applyDiscoveryFilters($query, $filters, includeType: false);
+
+        $counts = $query
+            ->selectRaw('type, count(*) as aggregate')
+            ->groupBy('type')
+            ->pluck('aggregate', 'type')
+            ->map(fn (mixed $count): int => (int) $count);
+
+        return [
+            'all' => (int) $counts->sum(),
+            'contest' => $counts->get('contest', 0),
+            'ripple' => $counts->get('ripple', 0),
+            'pitch' => $counts->get('pitch', 0),
+        ];
+    }
+
+    /**
+     * Total active campaigns open to creators, regardless of filters.
+     */
+    public function openCampaignCount(): int
+    {
+        return Campaign::query()->where('status', 'active')->count();
+    }
+
+    /**
+     * Apply the creator discovery filters shared by the feed and its counts.
+     *
+     * @param  Builder<Campaign>  $query
+     * @param  array<string, mixed>  $filters
+     */
+    private function applyDiscoveryFilters(Builder $query, array $filters, bool $includeType = true): void
+    {
+        if ($includeType && ! empty($filters['type'])) {
             $query->where('type', $filters['type']);
         }
 
@@ -537,18 +595,10 @@ final class CampaignService
             $search = '%'.$filters['search'].'%';
             $query->where(function ($q) use ($search) {
                 $q->whereLike('title', $search)
-                    ->orWhereLike('brief', $search);
+                    ->orWhereLike('brief', $search)
+                    ->orWhereHas('brand', fn ($brand) => $brand->whereLike('company_name', $search));
             });
         }
-
-        $sortBy = $filters['sort'] ?? 'latest';
-        match ($sortBy) {
-            'deadline' => $query->orderBy('deadline', 'asc'),
-            'popular' => $query->orderBy('entries_count', 'desc'),
-            default => $query->latest(),
-        };
-
-        return $query->paginate($perPage);
     }
 
     /**
