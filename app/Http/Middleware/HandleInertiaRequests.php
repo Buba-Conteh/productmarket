@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ContestWinnerWindowService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -61,6 +62,11 @@ class HandleInertiaRequests extends Middleware
                 $billing = $role === 'brand'
                     ? ['plan' => $status['plan_key'] ?? null, 'subscribed' => $status['is_active'] ?? false]
                     : ['plan' => $status['plan_key'] ?? 'free', 'subscribed' => $status['is_active'] ?? true];
+
+                // Creator Pro switched off → every creator is on Pro for free.
+                if ($role === 'creator' && ! config('billing.creator_subscriptions_enabled', true)) {
+                    $billing = ['plan' => 'pro', 'subscribed' => true];
+                }
             }
         }
 
@@ -82,6 +88,24 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
             ],
             'unreadNotifications' => $unreadCount,
+            'pendingWinnerSelection' => fn () => $this->pendingWinnerSelection($request),
         ];
+    }
+
+    /**
+     * The ended contest a brand still has to pick a winner for, shown as a
+     * banner on every page (deadline enforcement only).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function pendingWinnerSelection(Request $request): ?array
+    {
+        $brand = $request->user()?->brandProfile;
+
+        if (! config('features.deadline_enforcement') || $brand === null) {
+            return null;
+        }
+
+        return app(ContestWinnerWindowService::class)->bannerFor($brand);
     }
 }

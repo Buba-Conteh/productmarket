@@ -3,7 +3,6 @@ import {
     BarChart3,
     CreditCard,
     DollarSign,
-    Layers,
     Megaphone,
     TrendingUp,
     Users,

@@ -31,7 +31,22 @@ final class AdminSettingsController extends Controller
             'min_creator_payout' => ['required', 'numeric', 'min:0'],
             'referral_creator_bonus' => ['required', 'numeric', 'min:0'],
             'referral_brand_credit' => ['required', 'numeric', 'min:0'],
+            // Deadlines (optional so older clients that omit them keep working).
+            ...array_fill_keys(
+                PlatformSetting::DEADLINE_FIELDS,
+                ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
+            ),
         ]);
+
+        $settings = PlatformSetting::current();
+        $selectionDays = (int) ($validated['winner_selection_days'] ?? $settings->days('winner_selection_days'));
+        $fallbackDays = (int) ($validated['winner_fallback_days'] ?? $settings->days('winner_fallback_days'));
+
+        if ($fallbackDays <= $selectionDays) {
+            return back()->withErrors([
+                'winner_fallback_days' => 'The prize-split fallback must come after the account lock.',
+            ]);
+        }
 
         // Validate contest split sums do not exceed 100%.
         $splitSum = $validated['contest_split_first']
@@ -45,7 +60,7 @@ final class AdminSettingsController extends Controller
             ]);
         }
 
-        PlatformSetting::current()->update($validated);
+        $settings->update($validated);
 
         return back()->with('success', 'Platform settings saved.');
     }

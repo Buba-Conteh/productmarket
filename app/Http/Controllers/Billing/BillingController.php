@@ -56,6 +56,7 @@ final class BillingController extends Controller
             'plans' => $plans,
             'currentPlan' => $planKey,
             'planDetails' => $plans[$planKey] ?? null,
+            'subscriptionsEnabled' => $this->billing->creatorSubscriptionsEnabled(),
             'subscription' => $subscription && $subscription->active() ? [
                 'status' => $subscription->stripe_status,
                 'ends_at' => $subscription->ends_at?->toIso8601String(),
@@ -109,6 +110,11 @@ final class BillingController extends Controller
      */
     public function creatorCheckout(Request $request): SymfonyResponse|RedirectResponse
     {
+        if (! $this->billing->creatorSubscriptionsEnabled()) {
+            return redirect()->route('billing.creator.index')
+                ->with('success', 'Creator Pro is free for every creator right now — no subscription needed.');
+        }
+
         $validated = $request->validate([
             'interval' => ['required', 'string', 'in:monthly,annual'],
         ]);

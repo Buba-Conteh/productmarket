@@ -78,4 +78,14 @@ final class CreatorProfile extends Model
     {
         return $this->hasMany(CampaignInvitation::class);
     }
+
+    public function productFulfillments(): HasMany
+    {
+        return $this->hasMany(ProductFulfillment::class);
+    }
+
+    public function highlights(): HasMany
+    {
+        return $this->hasMany(CreatorHighlight::class)->orderBy('position');
+    }
 }

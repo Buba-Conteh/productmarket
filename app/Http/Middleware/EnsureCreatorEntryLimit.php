@@ -10,8 +10,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Blocks entry submission when a free-tier creator has hit their monthly cap (2 entries).
- * Applied to routes that create or submit entries.
+ * Blocks entry submission when a creator has hit their plan's monthly entry cap
+ * (config billing.creator_plans.*.entry_limit — null means unlimited, which is
+ * the default for every plan). Applied to routes that create or submit entries.
  */
 final class EnsureCreatorEntryLimit
 {

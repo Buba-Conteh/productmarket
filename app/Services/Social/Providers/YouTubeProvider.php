@@ -197,8 +197,10 @@ final class YouTubeProvider extends AbstractOAuthProvider
 
         $videoId = $this->extractVideoId($postedUrl);
 
+        // Failures throw rather than report 0 views: a 0 would be saved as the
+        // video's real count.
         if ($videoId === null) {
-            return 0;
+            throw PlatformConnectionException::syncFailed('youtube', 'The posted link has no YouTube video ID.');
         }
 
         $response = Http::withToken($account->oauth_token)
@@ -208,10 +210,19 @@ final class YouTubeProvider extends AbstractOAuthProvider
             ]);
 
         if ($response->failed()) {
-            return 0;
+            throw PlatformConnectionException::syncFailed(
+                'youtube',
+                (string) $response->json('error.message', "HTTP {$response->status()}"),
+            );
         }
 
-        return (int) ($response->json('items.0.statistics.viewCount') ?? 0);
+        $views = $response->json('items.0.statistics.viewCount');
+
+        if ($views === null) {
+            throw PlatformConnectionException::syncFailed('youtube', 'The video was not found, or its view count is hidden.');
+        }
+
+        return (int) $views;
     }
 
     public function fetchFollowerCount(SocialAccount $account): int

@@ -18,6 +18,14 @@ final class EnsureOnboardingComplete
             return $next($request);
         }
 
+        // Admins have no brand/creator onboarding. Their home is the admin
+        // dashboard; shared pages (settings, notifications) stay reachable.
+        if ($user->hasRole('admin') && ! $user->hasSelectedRole()) {
+            return $request->routeIs('dashboard')
+                ? redirect()->route('admin.dashboard')
+                : $next($request);
+        }
+
         // Social / phone signups arrive without a role — send them to pick one
         // before they can reach onboarding or the dashboard.
         if (! $user->hasSelectedRole()) {

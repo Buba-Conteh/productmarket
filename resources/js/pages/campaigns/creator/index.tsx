@@ -1,186 +1,178 @@
-import { Head, router } from '@inertiajs/react';
-import { Filter, Search } from 'lucide-react';
-import { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import { ArrowRight, RotateCcw, Search, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { CampaignCard } from '@/components/campaigns/campaign-card';
-import Heading from '@/components/heading';
+import { DiscoveryToolbar } from '@/components/campaigns/discovery-toolbar';
+import { EmptyState } from '@/components/shared/empty-state';
+import { PaginationNav } from '@/components/shared/pagination-nav';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import type { Campaign, PaginatedData, Platform } from '@/types';
+import { cn } from '@/lib/utils';
+import type { Campaign, ContentType, PaginatedData, Platform } from '@/types';
 
 type Props = {
     campaigns: PaginatedData<Campaign>;
     filters: Record<string, string | undefined>;
+    typeCounts?: Record<string, number>;
+    openTotal?: number;
     platforms: Platform[];
+    contentTypes?: ContentType[];
     enteredCampaignIds: string[];
     applicationStatuses: Record<string, string>;
 };
 
-const SORT_OPTIONS = [
-    { value: 'latest', label: 'Newest first' },
-    { value: 'deadline', label: 'Deadline soonest' },
-    { value: 'popular', label: 'Most entries' },
-];
-
 export default function CreatorCampaignDiscovery({
     campaigns,
     filters,
+    typeCounts = {},
+    openTotal,
     platforms,
+    contentTypes = [],
     enteredCampaignIds,
     applicationStatuses,
 }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
+    const [isFiltering, setIsFiltering] = useState(false);
+
+    // Latest filters, including ones requested but not yet loaded, so a
+    // debounced search can't undo a filter clicked while it was waiting.
+    const latestFilters = useRef(filters);
+
+    useEffect(() => {
+        latestFilters.current = filters;
+    }, [filters]);
 
     function applyFilter(key: string, value: string | undefined) {
-        const newFilters = { ...filters, [key]: value || undefined };
+        const newFilters = {
+            ...latestFilters.current,
+            [key]: value || undefined,
+        };
 
         if (!value) {
             delete newFilters[key];
         }
 
+        latestFilters.current = newFilters;
+
         router.get('/discover', newFilters, {
             preserveState: true,
+            preserveScroll: true,
+            onStart: () => setIsFiltering(true),
+            onFinish: () => setIsFiltering(false),
         });
     }
 
-    function handleSearch(e: React.SyntheticEvent) {
-        e.preventDefault();
-        applyFilter('search', search);
+    function clearAllFilters() {
+        setSearch('');
+        latestFilters.current = {};
+        router.get(
+            '/discover',
+            {},
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onStart: () => setIsFiltering(true),
+                onFinish: () => setIsFiltering(false),
+            },
+        );
     }
+
+    const hasActiveFilters = Boolean(
+        filters.search ||
+        filters.type ||
+        filters.platform_id ||
+        filters.content_type_id ||
+        filters.free_product ||
+        (filters.sort && filters.sort !== 'latest'),
+    );
+
+    const liveTotal = openTotal ?? campaigns.total;
 
     return (
         <>
             <Head title="Discover Campaigns" />
 
-            <div className="px-4 py-6">
-                <Heading
-                    title="Discover Campaigns"
-                    description="Find campaigns that match your skills and earn money creating content"
-                />
+            <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+                {/* Marketplace header */}
+                <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                    <div className="space-y-1.5">
+                        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                            Discover campaigns
+                        </h1>
+                        <p className="max-w-xl text-sm text-muted-foreground">
+                            Escrow-funded brand briefs with transparent
+                            take-home pay. Pick a brief, film your video, and
+                            get paid.
+                        </p>
+                    </div>
 
-                {/* Filters */}
-                <div className="mb-6 space-y-4">
-                    <form onSubmit={handleSearch} className="flex gap-2">
-                        <div className="relative flex-1">
-                            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search campaigns..."
-                                className="pl-9"
-                            />
-                        </div>
-                        <Button type="submit" variant="outline">
-                            Search
-                        </Button>
-                    </form>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1.5 text-xs font-medium text-foreground tabular-nums shadow-2xs">
+                            <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                            {liveTotal} open{' '}
+                            {liveTotal === 1 ? 'brief' : 'briefs'}
+                        </span>
 
-                    <div className="flex flex-wrap gap-3">
-                        <Select
-                            value={filters.type ?? 'all'}
-                            onValueChange={(v) =>
-                                applyFilter('type', v === 'all' ? undefined : v)
-                            }
-                        >
-                            <SelectTrigger className="w-[140px]">
-                                <SelectValue placeholder="All types" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All types</SelectItem>
-                                <SelectItem value="contest">Contest</SelectItem>
-                                <SelectItem value="ripple">Ripple</SelectItem>
-                                <SelectItem value="pitch">Pitch</SelectItem>
-                            </SelectContent>
-                        </Select>
-
-                        <Select
-                            value={filters.platform_id ?? 'all'}
-                            onValueChange={(v) =>
-                                applyFilter(
-                                    'platform_id',
-                                    v === 'all' ? undefined : v,
-                                )
-                            }
-                        >
-                            <SelectTrigger className="w-[160px]">
-                                <SelectValue placeholder="All platforms" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">
-                                    All platforms
-                                </SelectItem>
-                                {platforms.map((p) => (
-                                    <SelectItem key={p.id} value={p.id}>
-                                        {p.name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-
-                        <Select
-                            value={filters.sort ?? 'latest'}
-                            onValueChange={(v) => applyFilter('sort', v)}
-                        >
-                            <SelectTrigger className="w-[160px]">
-                                <SelectValue placeholder="Sort by" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {SORT_OPTIONS.map((opt) => (
-                                    <SelectItem
-                                        key={opt.value}
-                                        value={opt.value}
-                                    >
-                                        {opt.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-
-                        {Object.keys(filters).length > 0 && (
+                        {enteredCampaignIds.length > 0 && (
                             <Button
-                                variant="ghost"
+                                asChild
                                 size="sm"
-                                onClick={() =>
-                                    router.get(
-                                        '/discover',
-                                        {},
-                                        { preserveState: true },
-                                    )
-                                }
-                                className="gap-1"
+                                variant="outline"
+                                className="h-8 gap-1.5 rounded-full px-3 text-xs"
                             >
-                                <Filter className="size-3.5" />
-                                Clear filters
+                                <Link href="/entries">
+                                    My entries ({enteredCampaignIds.length})
+                                    <ArrowRight className="size-3" />
+                                </Link>
                             </Button>
                         )}
                     </div>
-                </div>
+                </header>
 
-                {/* Campaigns */}
+                {/* Filter & search toolbar */}
+                <DiscoveryToolbar
+                    filters={filters}
+                    search={search}
+                    onSearchChange={setSearch}
+                    typeCounts={typeCounts}
+                    platforms={platforms}
+                    contentTypes={contentTypes}
+                    totalResults={campaigns.total}
+                    onFilterChange={applyFilter}
+                    onClearAll={clearAllFilters}
+                />
+
+                {/* Campaign grid */}
                 {campaigns.data.length === 0 ? (
-                    <Card className="border-dashed">
-                        <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-                            <Search className="size-10 text-muted-foreground" />
-                            <div>
-                                <p className="font-medium">
-                                    No campaigns found
-                                </p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    Try adjusting your filters or check back
-                                    later.
-                                </p>
-                            </div>
-                        </CardContent>
-                    </Card>
+                    <EmptyState
+                        icon={Search}
+                        title="No matching campaigns"
+                        description={
+                            hasActiveFilters
+                                ? 'No live campaigns match your current filters. Try clearing a filter to see all open briefs.'
+                                : 'New brand briefs drop regularly — check back soon.'
+                        }
+                        action={
+                            hasActiveFilters ? (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={clearAllFilters}
+                                    className="gap-1.5"
+                                >
+                                    <RotateCcw className="size-3.5" />
+                                    Reset filters
+                                </Button>
+                            ) : undefined
+                        }
+                    />
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        aria-busy={isFiltering}
+                        className={cn(
+                            'grid gap-5 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-3',
+                            isFiltering && 'pointer-events-none opacity-60',
+                        )}
+                    >
                         {campaigns.data.map((campaign) => (
                             <CampaignCard
                                 key={campaign.id}
@@ -193,30 +185,7 @@ export default function CreatorCampaignDiscovery({
                     </div>
                 )}
 
-                {/* Pagination */}
-                {campaigns.last_page > 1 && (
-                    <div className="mt-6 flex items-center justify-center gap-2">
-                        {campaigns.links.map((link, i) => (
-                            <Button
-                                key={i}
-                                variant={link.active ? 'default' : 'outline'}
-                                size="sm"
-                                disabled={!link.url}
-                                onClick={() =>
-                                    link.url &&
-                                    router.get(
-                                        link.url,
-                                        {},
-                                        { preserveState: true },
-                                    )
-                                }
-                                dangerouslySetInnerHTML={{
-                                    __html: link.label,
-                                }}
-                            />
-                        ))}
-                    </div>
-                )}
+                <PaginationNav meta={campaigns} />
             </div>
         </>
     );

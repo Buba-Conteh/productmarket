@@ -16,8 +16,20 @@ final class CampaignApplication extends Model
         'campaign_id',
         'creator_profile_id',
         'pitch',
+        'proposed_rate',
+        'variant_preference',
+        'product_method',
+        'product_terms_accepted_at',
         'status',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'proposed_rate' => 'decimal:2',
+            'product_terms_accepted_at' => 'datetime',
+        ];
+    }
 
     public function campaign(): BelongsTo
     {

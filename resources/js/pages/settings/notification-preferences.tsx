@@ -20,6 +20,7 @@ const TYPE_LABELS: Record<string, string> = {
     entry_not_selected: 'Contest entry not selected',
     campaign_closed: 'Campaign closed',
     campaign_cancelled: 'Campaign cancelled',
+    product_fulfillment: 'Product shipment updates',
     payout_processed: 'Payout processed',
     new_message: 'New message received',
 };

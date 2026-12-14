@@ -34,6 +34,7 @@ final class CheckEntries extends Command
 
         if ($entriesWithTikTok->isEmpty()) {
             $this->line('  None found');
+
             return 0;
         }
 
@@ -42,7 +43,7 @@ final class CheckEntries extends Command
             $this->line("    Campaign: {$entry->campaign->title}");
             $this->line("    Status: {$entry->status}");
 
-            $tiktok = $entry->platforms->first(fn($p) => $p->slug === 'tiktok');
+            $tiktok = $entry->platforms->first(fn ($p) => $p->slug === 'tiktok');
             if ($tiktok) {
                 $this->line("    TikTok Status: {$tiktok->pivot->publish_status}");
                 $this->line("    TikTok URL: {$tiktok->pivot->posted_url}");

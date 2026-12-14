@@ -25,7 +25,7 @@ const sections = [
     },
     {
         title: '6. Creator Plans & Earnings',
-        body: `Creators may use the Platform on a Free plan (up to 2 entries per month) or upgrade to Creator Pro for unlimited entries and additional features. A flat 15% platform fee is deducted from every payout regardless of plan. Earnings are transferred via Stripe Connect to the creator's linked bank account or debit card. A minimum payout threshold may apply. The platform fee rate is snapshotted at campaign creation and does not change for the life of that campaign.`,
+        body: `Creators may use the Platform on a Free plan with unlimited entries or, where offered, upgrade to Creator Pro for additional features. A flat 15% platform fee is deducted from every payout regardless of plan. Earnings are transferred via Stripe Connect to the creator's linked bank account or debit card. A minimum payout threshold may apply. The platform fee rate is snapshotted at campaign creation and does not change for the life of that campaign.`,
     },
     {
         title: '7. Campaign Rules',

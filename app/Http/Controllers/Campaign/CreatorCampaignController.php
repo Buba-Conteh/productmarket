@@ -26,7 +26,7 @@ final class CreatorCampaignController extends Controller
      */
     public function index(Request $request): Response
     {
-        $filters = $request->only(['type', 'platform_id', 'content_type_id', 'search', 'sort']);
+        $filters = $request->only(['type', 'platform_id', 'content_type_id', 'search', 'sort', 'free_product']);
 
         $campaigns = $this->campaignService->discoveryCampaigns($filters);
 
@@ -48,6 +48,8 @@ final class CreatorCampaignController extends Controller
         return Inertia::render('campaigns/creator/index', [
             'campaigns' => $campaigns,
             'filters' => $filters,
+            'typeCounts' => $this->campaignService->discoveryTypeCounts($filters),
+            'openTotal' => $this->campaignService->openCampaignCount(),
             'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'enteredCampaignIds' => $enteredCampaignIds,
@@ -64,10 +66,29 @@ final class CreatorCampaignController extends Controller
 
         $campaign = $this->campaignService->loadFullCampaign($campaign);
 
+        // Creators only need the escrow status for the "Escrow funded" badge —
+        // never the Stripe payment intent / refund IDs or the held totals.
+        $campaign->escrowTransaction?->setVisible(['id', 'campaign_id', 'status']);
+
         $creatorProfile = $request->user()->creatorProfile;
         $hasApplied = false;
         $hasEntry = false;
         $applicationStatus = null;
+        $productFulfillment = null;
+
+        if ($creatorProfile && $campaign->productPolicy) {
+            $fulfillment = $campaign->productFulfillments()
+                ->where('creator_profile_id', $creatorProfile->id)
+                ->first();
+
+            $productFulfillment = $fulfillment ? [
+                'id' => $fulfillment->id,
+                'method' => $fulfillment->method,
+                'status' => $fulfillment->status,
+                'shipment_status' => $fulfillment->shipment_status,
+                'can_submit' => $fulfillment->canSubmitContent(),
+            ] : null;
+        }
 
         if ($creatorProfile) {
             $application = $campaign->applications()
@@ -87,6 +108,8 @@ final class CreatorCampaignController extends Controller
             'hasApplied' => $hasApplied,
             'applicationStatus' => $applicationStatus,
             'hasEntry' => $hasEntry,
+            'productFulfillment' => $productFulfillment,
+            'creatorCountry' => $request->user()->country,
         ]);
     }
 }

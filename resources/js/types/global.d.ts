@@ -1,5 +1,6 @@
 import type { route as routeFn } from 'ziggy-js';
 import type { Auth } from '@/types/auth';
+import type { PendingWinnerSelection } from '@/types/campaign';
 
 declare global {
     const route: typeof routeFn;
@@ -12,6 +13,7 @@ declare module '@inertiajs/core' {
             auth: Auth;
             sidebarOpen: boolean;
             unreadNotifications: number;
+            pendingWinnerSelection?: PendingWinnerSelection | null;
             flash: {
                 success?: string | null;
                 error?: string | null;

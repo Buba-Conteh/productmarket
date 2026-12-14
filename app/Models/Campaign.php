@@ -30,6 +30,7 @@ final class Campaign extends Model
         'published_at',
         'deadline',
         'max_creators',
+        'ad_usage_rights',
         'ai_brief_used',
         'thumbnail',
     ];
@@ -47,6 +48,7 @@ final class Campaign extends Model
             'published_at' => 'datetime',
             'deadline' => 'datetime',
             'ai_brief_used' => 'boolean',
+            'ad_usage_rights' => 'boolean',
         ];
     }
 
@@ -105,9 +107,14 @@ final class Campaign extends Model
         return $this->hasMany(Entry::class);
     }
 
+    /**
+     * The campaign's current deposit. A cancelled campaign that is republished
+     * takes a fresh deposit, so older rows can exist; this is always the latest.
+     * Qualify columns when selecting a subset (the relation joins a subquery).
+     */
     public function escrowTransaction(): HasOne
     {
-        return $this->hasOne(EscrowTransaction::class);
+        return $this->hasOne(EscrowTransaction::class)->latestOfMany();
     }
 
     public function payouts(): HasMany
@@ -123,5 +130,20 @@ final class Campaign extends Model
     public function resources(): HasMany
     {
         return $this->hasMany(CampaignResource::class);
+    }
+
+    public function productPolicy(): HasOne
+    {
+        return $this->hasOne(CampaignProductPolicy::class);
+    }
+
+    public function productFulfillments(): HasMany
+    {
+        return $this->hasMany(ProductFulfillment::class);
+    }
+
+    public function productFundings(): HasMany
+    {
+        return $this->hasMany(ProductFunding::class);
     }
 }

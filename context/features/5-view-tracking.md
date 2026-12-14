@@ -105,11 +105,11 @@ Every `VIEW_SYNC_FREQUENCY_HOURS` hours (default: 6):
 2. Per-entry job calls `ViewSyncService::syncEntry()` — iterates each `(entry, platform)` pivot with a `posted_url`.
 3. For each pair:
    - `SocialAccountService::refreshIfNeeded()` runs first — refreshes the token if within the buffer window.
-   - Provider fetches the view count via the appropriate API.
-   - Pivot updated, `view_sync_logs` row written.
-   - If Ripple entry: `detectAndQueueMilestones` compares old vs new total views, queues a `ripple_milestone` payout per new crossing (budget cap + creator cap enforced).
+   - Provider fetches the view count via the appropriate API. An API error, a missing video or a link with no video ID throws `PlatformConnectionException` instead of returning 0.
+   - Pivot updated (the stored count never goes down; a lower reading is logged but not stored), `view_sync_logs` row written with the count the platform reported.
+4. Once every platform is synced, for a Ripple entry on an `active` or `closed` campaign: `payDueMilestones()` sums the entry's verified views across platforms and pays every milestone reached beyond the milestones already paid, one `ripple_milestone` payout each (budget cap + creator cap enforced, campaign terms row locked).
 
-Failed syncs are logged to `view_sync_logs` with `success=false` and `error_message`. The next scheduled tick retries automatically.
+Failed syncs are logged to `view_sync_logs` with `success=false` and `error_message`. The next scheduled tick retries automatically. (Milestone logic updated by the system flow defect fixes; see `system-flow-defect-fixes.md`.)
 
 ## Contest resolution
 

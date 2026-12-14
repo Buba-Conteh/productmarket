@@ -1,4 +1,12 @@
 import { Head, useForm } from '@inertiajs/react';
+import {
+    DEADLINE_FIELDS,
+    DeadlineSettingsCard,
+} from '@/components/admin/deadline-settings-card';
+import type {
+    DeadlineField,
+    DeadlineSettings,
+} from '@/components/admin/deadline-settings-card';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -14,7 +22,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import AdminLayout from '@/layouts/admin-layout';
 
-interface PlatformSettings {
+interface PlatformSettings extends DeadlineSettings {
     id: number;
     platform_fee_pct: string;
     contest_split_first: string;
@@ -41,6 +49,9 @@ export default function AdminSettings({
         min_creator_payout: settings.min_creator_payout,
         referral_creator_bonus: settings.referral_creator_bonus,
         referral_brand_credit: settings.referral_brand_credit,
+        ...(Object.fromEntries(
+            DEADLINE_FIELDS.map((field) => [field, String(settings[field])]),
+        ) as Record<DeadlineField, string>),
     });
 
     function submit(e: React.FormEvent) {
@@ -291,6 +302,12 @@ export default function AdminSettings({
                             </div>
                         </CardContent>
                     </Card>
+
+                    <DeadlineSettingsCard
+                        values={data}
+                        errors={errors}
+                        onChange={(field, value) => setData(field, value)}
+                    />
 
                     <Separator />
 

@@ -46,20 +46,22 @@ final class ReconcileCreatorBalancesCommand extends Command
                     $storedEarned = number_format((float) $creator->total_earned, 2, '.', '');
                     $storedPending = number_format((float) $creator->pending_earnings, 2, '.', '');
 
-                    if ($storedEarned === $summary->totalEarned && $storedPending === $summary->pending) {
+                    // total_earned holds content compensation only — product
+                    // reimbursements are repayments, not earnings.
+                    if ($storedEarned === $summary->contentEarned && $storedPending === $summary->pending) {
                         continue;
                     }
 
                     $rows[] = [
                         $creator->display_name,
                         $creator->stripe_connect_id ? $creator->stripe_connect_status : 'not connected',
-                        "{$storedEarned} → {$summary->totalEarned}",
+                        "{$storedEarned} → {$summary->contentEarned}",
                         "{$storedPending} → {$summary->pending}",
                     ];
 
                     if ($fix) {
                         $creator->update([
-                            'total_earned' => $summary->totalEarned,
+                            'total_earned' => $summary->contentEarned,
                             'pending_earnings' => $summary->pending,
                         ]);
                     }
@@ -71,7 +73,7 @@ final class ReconcileCreatorBalancesCommand extends Command
         } else {
             $this->table(['Creator', 'Payout account', 'total_earned', 'pending_earnings'], $rows);
             $this->line(count($rows).' creator(s) '.($fix ? 'corrected.' : 'out of sync. Re-run with --fix to correct.'));
-            $this->warn('Note: referral bonuses were added to pending_earnings without a payout row; correcting removes them from that column.');
+            $this->warn('Note: referral bonuses granted before Oct 2026 were added to pending_earnings without a payout row; correcting removes them from that column.');
         }
 
         if ($fix) {

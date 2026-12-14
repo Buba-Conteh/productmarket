@@ -6,19 +6,33 @@ namespace App\Services;
 
 use App\Models\BrandProfile;
 use App\Models\Campaign;
+use App\Models\CampaignContestDetail;
+use App\Models\CampaignPitchDetail;
+use App\Models\CampaignRippleDetail;
 use App\Models\EscrowTransaction;
 use App\Models\PlatformSetting;
 use App\Notifications\CampaignCancelled;
 use App\Notifications\CampaignClosed;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Cashier\Exceptions\IncompletePayment;
+use RuntimeException;
 use Stripe\Exception\ApiErrorException;
-use Stripe\StripeClient;
 
 final class CampaignService
 {
+    /** @var list<string> */
+    private const array CANCELLABLE_STATUSES = ['draft', 'active', 'pending_escrow'];
+
+    public function __construct(
+        private readonly ProductFulfillmentService $productFulfillment,
+        private readonly ProductFundingService $productFunding,
+        private readonly EscrowService $escrow,
+    ) {}
+
     /**
      * Create a new campaign in draft status.
      *
@@ -42,6 +56,7 @@ final class CampaignService
                 'deadline' => $data['deadline'] ?? null,
                 'max_creators' => $data['max_creators'] ?? null,
                 'ai_brief_used' => $data['ai_brief_used'] ?? false,
+                'ad_usage_rights' => (bool) ($data['ad_usage_rights'] ?? false),
             ]);
 
             if (! empty($data['platform_ids'])) {
@@ -53,6 +68,8 @@ final class CampaignService
             }
 
             $this->syncTypeDetails($campaign, $data);
+
+            $this->productFulfillment->syncPolicy($campaign, $data['product_policy'] ?? null);
 
             return $campaign;
         });
@@ -80,6 +97,7 @@ final class CampaignService
                 'deadline' => $data['deadline'] ?? $campaign->deadline,
                 'max_creators' => $data['max_creators'] ?? $campaign->max_creators,
                 'ai_brief_used' => $data['ai_brief_used'] ?? $campaign->ai_brief_used,
+                'ad_usage_rights' => (bool) ($data['ad_usage_rights'] ?? $campaign->ad_usage_rights),
             ]);
 
             if (isset($data['platform_ids'])) {
@@ -94,6 +112,9 @@ final class CampaignService
             if ($campaign->status === 'draft') {
                 $this->syncTypeDetails($campaign, $data);
             }
+
+            // Product terms are locked once published (no-op unless draft).
+            $this->productFulfillment->syncPolicy($campaign, $data['product_policy'] ?? null);
 
             return $campaign->fresh();
         });
@@ -125,7 +146,7 @@ final class CampaignService
         // transaction (never make external API calls inside a transaction).
         $paymentIntentId = $this->fundEscrow($campaign, $escrowAmount);
 
-        return DB::transaction(function () use ($campaign, $escrowAmount, $paymentIntentId) {
+        $published = DB::transaction(function () use ($campaign, $escrowAmount, $paymentIntentId) {
             EscrowTransaction::create([
                 'campaign_id' => $campaign->id,
                 'brand_profile_id' => $campaign->brand_profile_id,
@@ -142,14 +163,17 @@ final class CampaignService
                 'published_at' => now(),
             ]);
 
-            // Qualify any pending brand referral on first campaign published
-            $brandUser = $campaign->brand?->user;
-            if ($brandUser) {
-                app(ReferralService::class)->qualify($brandUser);
-            }
-
             return $campaign->fresh();
         });
+
+        // Qualify any pending brand referral on first campaign published. Runs
+        // after commit: the reward is a Stripe call that must not undo the publish.
+        $brandUser = $published->brand?->user;
+        if ($brandUser) {
+            app(ReferralService::class)->qualify($brandUser);
+        }
+
+        return $published;
     }
 
     /**
@@ -188,16 +212,20 @@ final class CampaignService
         );
 
         // A cancelled campaign had its escrow refunded, so republishing must
-        // collect the deposit again. Charge before opening the transaction.
+        // collect a deposit again — only what its earlier deposits no longer
+        // cover. Charge before opening the transaction.
         $paymentIntentId = null;
-        $escrowAmount = 0.0;
+        $escrowAmount = '0.00';
         if ($campaign->status === 'cancelled') {
-            $escrowAmount = $this->calculateEscrowAmount($campaign);
-            $paymentIntentId = $this->fundEscrow($campaign, $escrowAmount);
+            $escrowAmount = $this->republishEscrowAmount($campaign);
+
+            if (bccomp($escrowAmount, '0', 2) > 0) {
+                $paymentIntentId = $this->fundEscrow($campaign, (float) $escrowAmount);
+            }
         }
 
         return DB::transaction(function () use ($campaign, $escrowAmount, $paymentIntentId) {
-            if ($campaign->status === 'cancelled') {
+            if ($paymentIntentId !== null) {
                 EscrowTransaction::create([
                     'campaign_id' => $campaign->id,
                     'brand_profile_id' => $campaign->brand_profile_id,
@@ -218,39 +246,34 @@ final class CampaignService
 
     /**
      * Cancel a campaign — refunds unspent escrow budget to the brand.
+     *
+     * Money owed to creators is kept in escrow: payouts not yet transferred
+     * and accepted Pitch bids not yet paid (an accepted bid is locked in
+     * escrow). Nothing new is approved or paid after cancelling.
+     *
+     * The cancellation is claimed under the campaign's lock, so a second
+     * click, an approval, a milestone payout or a winner pick can't act on
+     * money that is being refunded. Stripe is asked for the refund after
+     * the transaction; if it refuses, the cancellation is taken back.
      */
     public function cancel(Campaign $campaign): Campaign
     {
         abort_unless(
-            in_array($campaign->status, ['draft', 'active', 'pending_escrow']),
+            in_array($campaign->status, self::CANCELLABLE_STATUSES, true),
             403,
             'This campaign cannot be cancelled.'
         );
 
-        $cancelled = DB::transaction(function () use ($campaign) {
-            $escrow = $campaign->escrowTransaction;
+        $claim = DB::transaction(fn (): array => $this->claimCancellation($campaign));
 
-            if ($escrow && $escrow->status !== 'refunded') {
-                $refundable = (float) $escrow->total_held - (float) $escrow->total_released;
+        $this->refundCancellation($campaign, $claim);
 
-                $stripeRefundId = null;
+        $cancelled = $campaign->refresh();
 
-                if ($refundable > 0) {
-                    $stripeRefundId = $this->issueStripeRefund($escrow, $refundable);
-                }
-
-                $escrow->update([
-                    'total_refunded' => $refundable,
-                    'stripe_refund_id' => $stripeRefundId,
-                    'status' => 'refunded',
-                    'refunded_at' => now(),
-                ]);
-            }
-
-            $campaign->update(['status' => 'cancelled']);
-
-            return $campaign->fresh();
-        });
+        // Return unreserved product reimbursement funds to the brand. Money
+        // still reserved for authorized purchases is refunded later, as each
+        // reservation is released (see ProductFundingService).
+        $this->productFunding->refundAvailable($cancelled);
 
         // Notify all creators who have non-draft entries
         $cancelled->entries()
@@ -331,59 +354,142 @@ final class CampaignService
     }
 
     /**
-     * Issue a Stripe refund for unspent escrow. Returns the Stripe refund ID on success.
-     * Skips silently for placeholder PaymentIntent IDs (pre-Stripe-integration campaigns).
+     * Mark the campaign cancelled and record the refund of its latest
+     * deposit (what is not owed to creators), under the campaign's lock.
+     *
+     * @return array{status: string, deposit: EscrowTransaction|null, refundable: string, refunded_at: CarbonInterface|null}
      */
-    private function issueStripeRefund(EscrowTransaction $escrow, float $refundable): ?string
+    private function claimCancellation(Campaign $campaign): array
     {
-        // Placeholder IDs are set during publish() until real Stripe escrow is wired up.
-        if (str_starts_with($escrow->stripe_payment_intent_id, 'pending_')) {
-            return null;
+        $this->lockTerms($campaign);
+
+        // Read under the lock: another request may have just cancelled it.
+        $status = (string) Campaign::whereKey($campaign->id)->lockForUpdate()->value('status');
+
+        abort_unless(
+            in_array($status, self::CANCELLABLE_STATUSES, true),
+            403,
+            'This campaign cannot be cancelled.'
+        );
+
+        // Same order as EscrowService::release(), which also locks deposits.
+        $deposit = EscrowTransaction::where('campaign_id', $campaign->id)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->last();
+
+        $claim = ['status' => $status, 'deposit' => null, 'refundable' => '0.00', 'refunded_at' => null];
+
+        if ($deposit !== null && $deposit->status !== 'refunded') {
+            $claim['deposit'] = $deposit;
+            $claim['refundable'] = $this->escrow->refundableOnCancel($campaign, $deposit);
+            $claim['refunded_at'] = $deposit->refunded_at;
+
+            $this->escrow->recordCancelRefund($deposit, $claim['refundable']);
+        }
+
+        Campaign::whereKey($campaign->id)->update(['status' => 'cancelled']);
+
+        return $claim;
+    }
+
+    /**
+     * Send the refund recorded by claimCancellation() to the brand's card.
+     * If Stripe refuses it, the refund and the cancellation are taken back,
+     * so the escrow never shows money it did not return and the brand can
+     * try again. Placeholder deposits (escrow stub mode) hold no real money.
+     *
+     * @param  array{status: string, deposit: EscrowTransaction|null, refundable: string, refunded_at: CarbonInterface|null}  $claim
+     */
+    private function refundCancellation(Campaign $campaign, array $claim): void
+    {
+        $deposit = $claim['deposit'];
+
+        if ($deposit === null || bccomp($claim['refundable'], '0', 2) <= 0) {
+            return;
         }
 
         try {
-            $secret = config('cashier.secret');
-            if (! $secret || ! str_starts_with($secret, 'sk_')) {
-                throw new \RuntimeException('Invalid or missing Stripe secret key.');
-            }
-            $stripe = new StripeClient($secret);
-            $refund = $stripe->refunds->create([
-                'payment_intent' => $escrow->stripe_payment_intent_id,
-                'amount' => (int) round($refundable * 100),
-                'metadata' => [
-                    'campaign_id' => $escrow->campaign_id,
-                    'escrow_id' => $escrow->id,
-                ],
-            ]);
-
-            return $refund->id;
-        } catch (ApiErrorException $e) {
+            $refundId = $this->escrow->refundToBrand($deposit, $claim['refundable']);
+        } catch (ApiErrorException|RuntimeException $e) {
             Log::error('Stripe escrow refund failed', [
-                'escrow_id' => $escrow->id,
-                'campaign_id' => $escrow->campaign_id,
-                'refundable' => $refundable,
+                'escrow_id' => $deposit->id,
+                'campaign_id' => $campaign->id,
+                'refundable' => $claim['refundable'],
                 'error' => $e->getMessage(),
             ]);
 
-            return null;
+            DB::transaction(function () use ($campaign, $claim, $deposit): void {
+                $this->lockTerms($campaign);
+
+                Campaign::whereKey($campaign->id)
+                    ->where('status', 'cancelled')
+                    ->update(['status' => $claim['status']]);
+
+                $this->escrow->undoCancelRefund($deposit, $claim['refundable'], $claim['refunded_at']);
+            });
+
+            abort(422, "We couldn't refund the campaign budget, so the campaign has not been cancelled. Please try again in a few minutes.");
         }
+
+        if ($refundId !== null) {
+            $deposit->update(['stripe_refund_id' => $refundId]);
+        }
+    }
+
+    /**
+     * Lock the campaign's terms row. Every action that commits or refunds
+     * campaign money takes this lock first — approvals, milestone payouts,
+     * winner picks, the prize split and cancelling — so they run one at a
+     * time and each sees what the others did.
+     */
+    private function lockTerms(Campaign $campaign): void
+    {
+        $terms = match ($campaign->type) {
+            'contest' => CampaignContestDetail::query(),
+            'ripple' => CampaignRippleDetail::query(),
+            'pitch' => CampaignPitchDetail::query(),
+            default => null,
+        };
+
+        $terms?->where('campaign_id', $campaign->id)->lockForUpdate()->first();
     }
 
     /**
      * Paginated list of campaigns for a brand.
      */
-    public function brandCampaigns(BrandProfile $brand, ?string $status = null, int $perPage = 12): LengthAwarePaginator
-    {
+    public function brandCampaigns(
+        BrandProfile $brand,
+        ?string $status = null,
+        int $perPage = 12,
+        ?string $search = null,
+    ): LengthAwarePaginator {
         $query = $brand->campaigns()
-            ->with(['platforms', 'contentTypes'])
-            ->withCount('entries')
+            ->with([
+                'platforms',
+                'contentTypes',
+                'contestDetails',
+                'rippleDetails',
+                'pitchDetails',
+                'escrowTransaction:escrow_transactions.id,escrow_transactions.campaign_id,escrow_transactions.status,escrow_transactions.total_held,escrow_transactions.total_released,escrow_transactions.total_refunded',
+                'productPolicy',
+            ])
+            ->withCount([
+                'entries',
+                'entries as pending_entries_count' => fn ($q) => $q->where('status', 'pending_review'),
+            ])
             ->latest();
 
         if ($status && $status !== 'all') {
             $query->where('status', $status);
         }
 
-        return $query->paginate($perPage);
+        if ($search !== null && $search !== '') {
+            $query->where('title', 'like', '%'.$search.'%');
+        }
+
+        return $query->paginate($perPage)->withQueryString();
     }
 
     /**
@@ -395,11 +501,85 @@ final class CampaignService
     {
         $query = Campaign::query()
             ->where('status', 'active')
-            ->with(['brand', 'platforms', 'contentTypes'])
+            ->with([
+                'brand',
+                'platforms',
+                'contentTypes',
+                // Pay details drive the card's prize/budget and net-pay lines.
+                'contestDetails',
+                'rippleDetails',
+                'pitchDetails',
+                // Status only — powers the "Escrow funded" badge without
+                // exposing Stripe IDs or amounts to creators.
+                'escrowTransaction:escrow_transactions.id,escrow_transactions.campaign_id,escrow_transactions.status',
+                // Powers the "Free product" badge.
+                'productPolicy',
+            ])
             ->withCount('entries');
 
-        if (! empty($filters['type'])) {
+        $this->applyDiscoveryFilters($query, $filters);
+
+        $sortBy = $filters['sort'] ?? 'latest';
+        match ($sortBy) {
+            'deadline' => $query->orderByRaw('deadline IS NULL, deadline ASC'),
+            'popular' => $query->orderBy('entries_count', 'desc'),
+            default => $query->latest(),
+        };
+
+        return $query->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * Active campaign counts per type for the discovery type tabs.
+     *
+     * Every discovery filter except the type itself is applied, so each tab
+     * shows how many results it would return with the current filters.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{all: int, contest: int, ripple: int, pitch: int}
+     */
+    public function discoveryTypeCounts(array $filters = []): array
+    {
+        $query = Campaign::query()->where('status', 'active');
+
+        $this->applyDiscoveryFilters($query, $filters, includeType: false);
+
+        $counts = $query
+            ->selectRaw('type, count(*) as aggregate')
+            ->groupBy('type')
+            ->pluck('aggregate', 'type')
+            ->map(fn (mixed $count): int => (int) $count);
+
+        return [
+            'all' => (int) $counts->sum(),
+            'contest' => $counts->get('contest', 0),
+            'ripple' => $counts->get('ripple', 0),
+            'pitch' => $counts->get('pitch', 0),
+        ];
+    }
+
+    /**
+     * Total active campaigns open to creators, regardless of filters.
+     */
+    public function openCampaignCount(): int
+    {
+        return Campaign::query()->where('status', 'active')->count();
+    }
+
+    /**
+     * Apply the creator discovery filters shared by the feed and its counts.
+     *
+     * @param  Builder<Campaign>  $query
+     * @param  array<string, mixed>  $filters
+     */
+    private function applyDiscoveryFilters(Builder $query, array $filters, bool $includeType = true): void
+    {
+        if ($includeType && ! empty($filters['type'])) {
             $query->where('type', $filters['type']);
+        }
+
+        if (! empty($filters['free_product'])) {
+            $query->whereHas('productPolicy');
         }
 
         if (! empty($filters['platform_id'])) {
@@ -411,20 +591,14 @@ final class CampaignService
         }
 
         if (! empty($filters['search'])) {
-            $query->where(function ($q) use ($filters) {
-                $q->where('title', 'ilike', '%'.$filters['search'].'%')
-                    ->orWhere('brief', 'ilike', '%'.$filters['search'].'%');
+            // whereLike is case-insensitive on every database (ilike on PostgreSQL).
+            $search = '%'.$filters['search'].'%';
+            $query->where(function ($q) use ($search) {
+                $q->whereLike('title', $search)
+                    ->orWhereLike('brief', $search)
+                    ->orWhereHas('brand', fn ($brand) => $brand->whereLike('company_name', $search));
             });
         }
-
-        $sortBy = $filters['sort'] ?? 'latest';
-        match ($sortBy) {
-            'deadline' => $query->orderBy('deadline', 'asc'),
-            'popular' => $query->orderBy('entries_count', 'desc'),
-            default => $query->latest(),
-        };
-
-        return $query->paginate($perPage);
     }
 
     /**
@@ -441,6 +615,7 @@ final class CampaignService
             'pitchDetails',
             'escrowTransaction',
             'resources',
+            'productPolicy',
         ])->loadCount('entries');
     }
 
@@ -456,6 +631,21 @@ final class CampaignService
             'pitch' => (float) ($campaign->pitchDetails?->budget_cap ?? 0),
             default => 0,
         };
+    }
+
+    /**
+     * What republishing a cancelled campaign collects. A live campaign is
+     * funded with its whole budget, net of refunds; what it already spent,
+     * or still owes creators, stays counted in its earlier deposits, and
+     * still counts against its budget. So only the difference is charged —
+     * charging the full budget again would collect money it can never spend.
+     */
+    private function republishEscrowAmount(Campaign $campaign): string
+    {
+        $budget = number_format($this->calculateEscrowAmount($campaign), 2, '.', '');
+        $missing = bcsub($budget, $this->escrow->netDeposited($campaign), 2);
+
+        return bccomp($missing, '0', 2) > 0 ? $missing : '0.00';
     }
 
     /**
@@ -480,6 +670,12 @@ final class CampaignService
         $escrowAmount = $this->calculateEscrowAmount($campaign);
         if ($escrowAmount <= 0) {
             $errors[] = 'Campaign budget must be greater than zero.';
+        }
+
+        // Drafts saved before this was validated on the form.
+        $ripple = $campaign->type === 'ripple' ? $campaign->rippleDetails : null;
+        if ($ripple && bccomp((string) $ripple->initial_fee, (string) $ripple->total_budget, 2) > 0) {
+            $errors[] = "The upfront fee per creator can't be more than the total campaign budget.";
         }
 
         if (! empty($errors)) {

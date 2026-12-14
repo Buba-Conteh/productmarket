@@ -1,78 +1,103 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Calendar, Eye, Plus, Users } from 'lucide-react';
-import Heading from '@/components/heading';
-import { Badge } from '@/components/ui/badge';
+import { Megaphone, Plus, Search, X } from 'lucide-react';
+import { useState } from 'react';
+import { BrandCampaignCard } from '@/components/campaigns/brand-campaign-card';
+import { EmptyState } from '@/components/shared/empty-state';
+import { PaginationNav } from '@/components/shared/pagination-nav';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
-import { campaignStatusStyle } from '@/lib/campaign-type';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { Campaign, PaginatedData } from '@/types';
 
 type Props = {
     campaigns: PaginatedData<Campaign>;
-    filters: { status: string };
+    filters: { status: string; search?: string | null };
     counts: Record<string, number>;
 };
 
 const STATUS_TABS: { key: string; label: string }[] = [
     { key: 'all', label: 'All' },
-    { key: 'draft', label: 'Drafts' },
     { key: 'active', label: 'Active' },
+    { key: 'draft', label: 'Drafts' },
     { key: 'closed', label: 'Closed' },
     { key: 'completed', label: 'Completed' },
     { key: 'cancelled', label: 'Cancelled' },
 ];
-
-const TYPE_LABELS: Record<string, string> = {
-    contest: 'Contest',
-    ripple: 'Ripple',
-    pitch: 'Pitch',
-};
-
-const TYPE_GRADIENTS: Record<string, string> = {
-    contest: 'from-purple-500 to-indigo-600',
-    ripple: 'from-blue-500 to-cyan-600',
-    pitch: 'from-orange-500 to-rose-600',
-};
-
-function formatDate(date: string | null): string {
-    if (!date) {
-        return '—';
-    }
-
-    return new Date(date).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-    });
-}
 
 export default function BrandCampaignIndex({
     campaigns,
     filters,
     counts,
 }: Props) {
-    function filterByStatus(status: string) {
-        router.get('/campaigns', { status }, { preserveState: true });
+    const [search, setSearch] = useState(filters.search ?? '');
+
+    function applyParams(next: { status?: string; search?: string }) {
+        const params: Record<string, string> = {};
+        const status = next.status ?? filters.status;
+        const query =
+            next.search !== undefined ? next.search : (filters.search ?? '');
+
+        if (status && status !== 'all') {
+            params.status = status;
+        }
+
+        if (query.trim()) {
+            params.search = query.trim();
+        }
+
+        router.get('/campaigns', params, { preserveState: true });
     }
+
+    function handleSearch(e: React.SyntheticEvent) {
+        e.preventDefault();
+        applyParams({ search });
+    }
+
+    const summaryStats = [
+        {
+            label: 'Total campaigns',
+            value: counts.all ?? 0,
+            hint: 'All time',
+        },
+        {
+            label: 'Live now',
+            value: counts.active ?? 0,
+            hint: 'Accepting entries',
+            accent: 'text-emerald-600 dark:text-emerald-400',
+        },
+        {
+            label: 'Drafts',
+            value: counts.draft ?? 0,
+            hint: 'Ready to finish',
+        },
+        {
+            label: 'Completed',
+            value: (counts.completed ?? 0) + (counts.closed ?? 0),
+            hint: 'Closed & settled',
+        },
+    ];
 
     return (
         <>
             <Head title="Campaigns" />
 
-            <div className="px-4 py-6">
-                <div className="mb-6 flex items-center justify-between">
-                    <Heading
-                        title="Campaigns"
-                        description="Manage your brand campaigns"
-                    />
-                    <Button asChild className="gap-2">
+            <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+                {/* Header */}
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                    <div className="space-y-1">
+                        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                            Campaigns
+                        </h1>
+                        <p className="text-sm text-muted-foreground">
+                            Launch creator briefs, track campaign spend, and
+                            review incoming videos.
+                        </p>
+                    </div>
+                    <Button
+                        asChild
+                        size="default"
+                        className="gap-2 self-start sm:self-auto"
+                    >
                         <Link href="/campaigns/create">
                             <Plus className="size-4" />
                             New campaign
@@ -80,184 +105,142 @@ export default function BrandCampaignIndex({
                     </Button>
                 </div>
 
-                {/* Status tabs */}
-                <div className="mb-6 flex gap-1 rounded-lg border p-1">
-                    {STATUS_TABS.map((tab) => (
-                        <button
-                            key={tab.key}
-                            onClick={() => filterByStatus(tab.key)}
-                            className={cn(
-                                'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                                filters.status === tab.key
-                                    ? 'bg-foreground text-background'
-                                    : 'text-muted-foreground hover:text-foreground',
-                            )}
+                {/* KPI summary strip */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {summaryStats.map((stat) => (
+                        <div
+                            key={stat.label}
+                            className="rounded-2xl border bg-card px-4 py-3.5 shadow-2xs"
                         >
-                            {tab.label}
-                            {counts[tab.key] !== undefined && (
-                                <span className="ml-1.5 text-xs opacity-70">
-                                    {counts[tab.key]}
-                                </span>
-                            )}
-                        </button>
+                            <p className="text-xs font-medium text-muted-foreground">
+                                {stat.label}
+                            </p>
+                            <p
+                                className={cn(
+                                    'mt-1 text-2xl font-semibold tracking-tight tabular-nums',
+                                    stat.accent,
+                                )}
+                            >
+                                {stat.value}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                {stat.hint}
+                            </p>
+                        </div>
                     ))}
+                </div>
+
+                {/* Filter & search toolbar */}
+                <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+                    <div
+                        role="tablist"
+                        aria-label="Campaign status"
+                        className="flex items-center gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1"
+                    >
+                        {STATUS_TABS.map((tab) => {
+                            const active = filters.status === tab.key;
+
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() =>
+                                        applyParams({ status: tab.key })
+                                    }
+                                    className={cn(
+                                        'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all',
+                                        active
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    {tab.label}
+                                    {counts[tab.key] !== undefined && (
+                                        <span
+                                            className={cn(
+                                                'rounded-full px-1.5 py-0.5 text-[11px] tabular-nums',
+                                                active
+                                                    ? 'bg-muted text-foreground'
+                                                    : 'text-muted-foreground/80',
+                                            )}
+                                        >
+                                            {counts[tab.key]}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <form
+                        onSubmit={handleSearch}
+                        className="flex items-center gap-2 lg:w-80"
+                    >
+                        <div className="relative flex-1">
+                            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Search your campaigns..."
+                                className="h-9 pr-8 pl-9 text-sm"
+                            />
+                            {search && (
+                                <button
+                                    type="button"
+                                    aria-label="Clear search"
+                                    onClick={() => {
+                                        setSearch('');
+                                        applyParams({ search: '' });
+                                    }}
+                                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            )}
+                        </div>
+                        <Button type="submit" size="sm" variant="secondary">
+                            Search
+                        </Button>
+                    </form>
                 </div>
 
                 {/* Campaign grid */}
                 {campaigns.data.length === 0 ? (
-                    <Card className="border-dashed">
-                        <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-                            <Eye className="size-10 text-muted-foreground" />
-                            <div>
-                                <p className="font-medium">No campaigns yet</p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    Create your first campaign to start
-                                    connecting with creators.
-                                </p>
-                            </div>
+                    <EmptyState
+                        icon={Megaphone}
+                        title={
+                            filters.search || filters.status !== 'all'
+                                ? 'No matching campaigns'
+                                : 'Create your first campaign'
+                        }
+                        description={
+                            filters.search || filters.status !== 'all'
+                                ? 'Try switching status tabs or clearing your search.'
+                                : 'Choose Contest, Ripple, or Pitch to start receiving authentic creator videos.'
+                        }
+                        action={
                             <Button asChild className="gap-2">
                                 <Link href="/campaigns/create">
                                     <Plus className="size-4" />
-                                    Create campaign
+                                    New campaign
                                 </Link>
                             </Button>
-                        </CardContent>
-                    </Card>
+                        }
+                    />
                 ) : (
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                         {campaigns.data.map((campaign) => (
-                            <Link
+                            <BrandCampaignCard
                                 key={campaign.id}
-                                href={
-                                    campaign.status === 'draft'
-                                        ? `/campaigns/${campaign.id}/edit`
-                                        : `/campaigns/${campaign.id}`
-                                }
-                                className="block"
-                            >
-                                <Card className="h-full overflow-hidden transition-shadow hover:shadow-md">
-                                    {/* Thumbnail */}
-                                    <div className="relative h-36 w-full overflow-hidden">
-                                        {campaign.thumbnail_url ? (
-                                            <img
-                                                src={campaign.thumbnail_url}
-                                                alt={campaign.title}
-                                                className="h-full w-full object-cover"
-                                            />
-                                        ) : (
-                                            <div
-                                                className={cn(
-                                                    'flex h-full w-full items-center justify-center bg-gradient-to-br',
-                                                    TYPE_GRADIENTS[
-                                                        campaign.type
-                                                    ] ??
-                                                        'from-gray-400 to-gray-600',
-                                                )}
-                                            >
-                                                <span className="text-2xl font-bold text-white/20">
-                                                    {campaign.title
-                                                        .charAt(0)
-                                                        .toUpperCase()}
-                                                </span>
-                                            </div>
-                                        )}
-                                        <div className="absolute top-2 right-2 left-2 flex items-start justify-between">
-                                            <Badge
-                                                variant="secondary"
-                                                className="border-0 bg-black/50 text-xs text-white capitalize backdrop-blur-sm hover:bg-black/50"
-                                            >
-                                                {TYPE_LABELS[campaign.type] ??
-                                                    campaign.type}
-                                            </Badge>
-                                            <span
-                                                className={cn(
-                                                    'rounded-full px-2 py-0.5 text-xs font-medium',
-                                                    'ring-1 ring-inset',
-                                                    campaignStatusStyle(
-                                                        campaign.status,
-                                                    ),
-                                                )}
-                                            >
-                                                {campaign.status.replace(
-                                                    '_',
-                                                    ' ',
-                                                )}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <CardHeader className="pb-3">
-                                        <div className="space-y-1">
-                                            <CardTitle className="line-clamp-1 text-base">
-                                                {campaign.title}
-                                            </CardTitle>
-                                            <CardDescription className="flex items-center gap-2" />
-                                        </div>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                                            <span className="flex items-center gap-1">
-                                                <Users className="size-3.5" />
-                                                {campaign.entries_count ??
-                                                    0}{' '}
-                                                entries
-                                            </span>
-                                            {campaign.deadline && (
-                                                <span className="flex items-center gap-1">
-                                                    <Calendar className="size-3.5" />
-                                                    {formatDate(
-                                                        campaign.deadline,
-                                                    )}
-                                                </span>
-                                            )}
-                                        </div>
-                                        {campaign.platforms &&
-                                            campaign.platforms.length > 0 && (
-                                                <div className="mt-2 flex flex-wrap gap-1">
-                                                    {campaign.platforms.map(
-                                                        (p) => (
-                                                            <Badge
-                                                                key={p.id}
-                                                                variant="secondary"
-                                                                className="text-xs"
-                                                            >
-                                                                {p.name}
-                                                            </Badge>
-                                                        ),
-                                                    )}
-                                                </div>
-                                            )}
-                                    </CardContent>
-                                </Card>
-                            </Link>
-                        ))}
-                    </div>
-                )}
-
-                {/* Pagination */}
-                {campaigns.last_page > 1 && (
-                    <div className="mt-6 flex items-center justify-center gap-2">
-                        {campaigns.links.map((link, i) => (
-                            <Button
-                                key={i}
-                                variant={link.active ? 'default' : 'outline'}
-                                size="sm"
-                                disabled={!link.url}
-                                onClick={() =>
-                                    link.url &&
-                                    router.get(
-                                        link.url,
-                                        {},
-                                        { preserveState: true },
-                                    )
-                                }
-                                dangerouslySetInnerHTML={{
-                                    __html: link.label,
-                                }}
+                                campaign={campaign}
                             />
                         ))}
                     </div>
                 )}
+
+                <PaginationNav meta={campaigns} />
             </div>
         </>
     );

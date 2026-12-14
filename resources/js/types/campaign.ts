@@ -1,3 +1,6 @@
+import type { CampaignProductPolicy } from './product';
+import type { FeaturedVideo } from './profile';
+
 export type CampaignType = 'contest' | 'ripple' | 'pitch';
 
 export type CampaignStatus =
@@ -96,11 +99,14 @@ export type Campaign = {
     deadline: string | null;
     max_creators: number | null;
     ai_brief_used: boolean;
+    /** Brand gets full ownership of the video once the deal completes. */
+    ad_usage_rights?: boolean;
     thumbnail: string | null;
     thumbnail_url: string | null;
     created_at: string;
     updated_at: string;
     entries_count?: number;
+    pending_entries_count?: number;
     brand?: BrandProfile;
     platforms?: Platform[];
     content_types?: ContentType[];
@@ -109,6 +115,31 @@ export type Campaign = {
     pitch_details?: PitchDetails | null;
     escrow_transaction?: EscrowTransaction | null;
     resources?: CampaignResource[];
+    /** Present when the brand ships a free product to hired creators. */
+    product_policy?: CampaignProductPolicy | null;
+};
+
+export type CreatorProof = {
+    id: string;
+    display_name: string;
+    avatar: string | null;
+    country?: string | null;
+    bio?: string | null;
+    user?: {
+        id: string;
+        name: string;
+        avatar: string | null;
+    } | null;
+    niches?: { id: string; name: string }[];
+    social_accounts?: {
+        id: string;
+        handle: string;
+        follower_count: number;
+        platform: { id: string; name: string; slug: string } | null;
+    }[];
+    total_followers?: number;
+    completed_entries?: number;
+    featured_videos?: FeaturedVideo[];
 };
 
 export type CampaignApplication = {
@@ -116,19 +147,13 @@ export type CampaignApplication = {
     campaign_id: string;
     creator_profile_id: string;
     pitch: string | null;
+    proposed_rate?: string | null;
+    variant_preference?: string | null;
+    /** Set only when the product offer lets the creator choose. */
+    product_method?: 'brand_ships' | 'creator_purchases' | null;
     status: 'pending' | 'approved' | 'rejected';
     created_at: string;
-    creator?: {
-        id: string;
-        display_name: string;
-        bio: string | null;
-        user?: {
-            id: string;
-            name: string;
-            avatar: string | null;
-        };
-        niches?: { id: string; name: string }[];
-    };
+    creator?: CreatorProof | null;
 };
 
 export type CampaignFormData = {
@@ -144,6 +169,7 @@ export type CampaignFormData = {
     platform_ids: string[];
     content_type_ids: string[];
     ai_brief_used: boolean;
+    ad_usage_rights: boolean;
     // Contest
     prize_amount: string;
     runner_up_prize: string;
@@ -175,4 +201,14 @@ export type PaginatedData<T> = {
         label: string;
         active: boolean;
     }[];
+};
+
+/** An ended contest the brand still has to pick a winner for (shared prop). */
+export type PendingWinnerSelection = {
+    campaign_id: string;
+    title: string;
+    /** Growth actions are blocked until a winner is chosen. */
+    locked: boolean;
+    locks_at: string;
+    splits_at: string;
 };

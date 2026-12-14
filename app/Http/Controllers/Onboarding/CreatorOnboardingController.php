@@ -139,6 +139,7 @@ final class CreatorOnboardingController extends Controller
                 'stripe_connect_status' => $profile->stripe_connect_status,
             ],
             'plans' => config('billing.creator_plans'),
+            'subscriptionsEnabled' => (bool) config('billing.creator_subscriptions_enabled', true),
         ]);
     }
 

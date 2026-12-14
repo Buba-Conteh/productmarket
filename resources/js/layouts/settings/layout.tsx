@@ -52,6 +52,11 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                       href: '/settings/social-accounts',
                       icon: null,
                   },
+                  {
+                      title: 'Highlights',
+                      href: '/settings/highlights',
+                      icon: null,
+                  },
               ]
             : []),
     ];
@@ -92,8 +97,8 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
 
                 <Separator className="my-6 lg:hidden" />
 
-                <div className="flex-1 md:max-w-2xl">
-                    <section className="max-w-xl space-y-12">
+                <div className="flex-1 md:max-w-3xl">
+                    <section className="max-w-2xl space-y-12">
                         {children}
                     </section>
                 </div>

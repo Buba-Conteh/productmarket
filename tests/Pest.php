@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\BrandProfile;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /*
@@ -44,7 +47,22 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * A verified brand user who has finished onboarding, so the
+ * EnsureOnboardingComplete middleware lets them through to app pages.
+ */
+function onboardedUser(array $attributes = []): User
 {
-    // ..
+    Role::findOrCreate('brand', 'web');
+
+    $user = User::factory()->create($attributes);
+    $user->assignRole('brand');
+
+    BrandProfile::create([
+        'user_id' => $user->id,
+        'company_name' => 'Test Brand',
+        'onboarding_completed_at' => now(),
+    ]);
+
+    return $user;
 }

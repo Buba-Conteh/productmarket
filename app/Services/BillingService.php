@@ -58,6 +58,24 @@ final readonly class BillingService
     }
 
     /**
+     * Whether creators can buy Creator Pro (CREATOR_SUBSCRIPTIONS_ENABLED).
+     */
+    public function creatorSubscriptionsEnabled(): bool
+    {
+        return (bool) config('billing.creator_subscriptions_enabled', true);
+    }
+
+    /**
+     * True when the creator gets Pro perks — either because they pay for Pro,
+     * or because creator subscriptions are switched off and Pro is free for all.
+     */
+    public function creatorHasProAccess(User $user): bool
+    {
+        return ! $this->creatorSubscriptionsEnabled()
+            || $this->creatorPlanKey($user) === 'pro';
+    }
+
+    /**
      * Upsert the subscription_statuses row for the given user + role.
      * Call this after any subscription change (webhook, checkout, cancel, resume).
      */
@@ -109,6 +127,10 @@ final readonly class BillingService
      */
     public function creatorMonthlyEntryLimit(User $user): ?int
     {
+        if ($this->creatorHasProAccess($user)) {
+            return config('billing.creator_plans.pro.entry_limit');
+        }
+
         $planKey = $this->creatorPlanKey($user);
 
         return config("billing.creator_plans.{$planKey}.entry_limit");

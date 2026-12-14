@@ -67,7 +67,7 @@ final class CreatorEntryController extends Controller
             'summary' => [
                 'total_views' => (int) ($reach->views ?? 0),
                 'total_comments' => (int) ($reach->comments ?? 0),
-                'total_earned' => $walletSummary->totalEarned,
+                'total_earned' => $walletSummary->contentEarned,
                 'pending_earnings' => $walletSummary->pending,
             ],
             'invitations' => $this->pendingInvitations($creator),
@@ -148,12 +148,27 @@ final class CreatorEntryController extends Controller
         $creator = $request->user()->creatorProfile;
         $data = $request->validated();
 
-        $data['video_url'] = $this->resolveVideoPath(
-            $request,
-            Entry::where('campaign_id', $campaign->id)
-                ->where('creator_profile_id', $creator->id)
-                ->value('video_url'),
+        $existingEntry = Entry::where('campaign_id', $campaign->id)
+            ->where('creator_profile_id', $creator->id)
+            ->first();
+
+        // As on the wizard page: a submitted entry is never submitted again.
+        if ($existingEntry && $existingEntry->status !== 'draft') {
+            return redirect()->route('entries.creator.show', $existingEntry)
+                ->with('error', 'You already have an entry for this campaign.');
+        }
+
+        // Checked before the upload is stored, so a refused submission
+        // leaves no file behind.
+        $this->entryService->validateCanSubmit($creator, $campaign);
+
+        abort_unless(
+            $request->boolean('save_draft') || $request->boolean('requirements_acknowledged'),
+            422,
+            'You must acknowledge all requirements before submitting.'
         );
+
+        $data['video_url'] = $this->resolveVideoPath($request, $existingEntry?->video_url);
 
         if (! $request->boolean('save_draft') && empty($data['video_url'])) {
             return back()->withErrors(['video' => 'A video is required to submit your entry.']);
@@ -226,18 +241,27 @@ final class CreatorEntryController extends Controller
             ->where('status', 'draft')
             ->firstOrFail();
 
-        $data['video_url'] = $this->resolveVideoPath($request, $entry->video_url);
+        // Checked before the upload is stored, so a refused resubmission
+        // leaves no file behind.
+        $this->entryService->validateCanSubmit($creator, $campaign);
 
-        // Address any pending edit requests
-        $pendingEdit = $entry->editRequests()->where('status', 'pending')->latest()->first();
-        if ($pendingEdit) {
-            $this->entryService->addressEditRequest($entry, $pendingEdit);
-        }
+        $data['video_url'] = $this->resolveVideoPath($request, $entry->video_url);
 
         // Save updated entry data
         $entry = $this->entryService->saveDraft($creator, $campaign, $data);
 
-        if (! $request->boolean('save_draft')) {
+        // The brand's edit request stays open until the entry is resubmitted.
+        if ($request->boolean('save_draft')) {
+            return redirect()
+                ->route('entries.creator.show', $entry)
+                ->with('success', 'Draft saved.');
+        }
+
+        $pendingEdit = $entry->editRequests()->where('status', 'pending')->latest()->first();
+
+        if ($pendingEdit) {
+            $entry = $this->entryService->addressEditRequest($entry, $pendingEdit);
+        } else {
             $entry->update([
                 'status' => 'pending_review',
                 'submitted_at' => now(),

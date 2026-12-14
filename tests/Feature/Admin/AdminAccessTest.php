@@ -92,3 +92,29 @@ test('admin dashboard shows correct user counts', function () {
             ->where('stats.total_creators', 1)
         );
 });
+
+test('admins landing on the app dashboard are sent to the admin dashboard', function () {
+    $this->actingAs(createAdminUser())
+        ->get(route('dashboard'))
+        ->assertRedirect(route('admin.dashboard'));
+});
+
+test('admins are never asked to pick a brand or creator role', function () {
+    $admin = createAdminUser();
+
+    $this->actingAs($admin)
+        ->get(route('role.select'))
+        ->assertRedirect(route('admin.dashboard'));
+
+    $this->actingAs($admin)
+        ->post(route('role.select.store'), ['role' => 'brand'])
+        ->assertRedirect(route('admin.dashboard'));
+
+    expect($admin->fresh()->hasRole('brand'))->toBeFalse();
+});
+
+test('admins can still reach their account settings', function () {
+    $this->actingAs(createAdminUser())
+        ->get(route('profile.edit'))
+        ->assertOk();
+});

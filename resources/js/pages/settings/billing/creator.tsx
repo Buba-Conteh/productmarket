@@ -52,6 +52,8 @@ type Props = {
     planDetails: Plan | null;
     subscription: Subscription | null;
     invoices: Invoice[];
+    /** False when CREATOR_SUBSCRIPTIONS_ENABLED is off — Pro is free for all. */
+    subscriptionsEnabled?: boolean;
 };
 
 function formatPrice(cents: number): string {
@@ -80,6 +82,7 @@ export default function CreatorBillingSettings({
     planDetails,
     subscription,
     invoices,
+    subscriptionsEnabled = true,
 }: Props) {
     const { props } = usePage();
     const flash = (props as { flash?: { success?: string; error?: string } })
@@ -90,6 +93,7 @@ export default function CreatorBillingSettings({
 
     const proPlan = plans?.pro;
     const isOnPro = currentPlan === 'pro';
+    const hasFreePro = !subscriptionsEnabled && !isOnPro;
     const isCancelling =
         subscription?.status === 'active' && subscription.ends_at !== null;
 
@@ -156,14 +160,18 @@ export default function CreatorBillingSettings({
                             <div className="flex items-center justify-between">
                                 <div>
                                     <CardTitle className="text-base">
-                                        {planDetails?.name ?? 'Free'}
+                                        {hasFreePro
+                                            ? (proPlan?.name ?? 'Creator Pro')
+                                            : (planDetails?.name ?? 'Free')}
                                     </CardTitle>
                                     <CardDescription>
                                         {isOnPro
                                             ? subscription?.is_annual
                                                 ? 'Annual billing'
                                                 : 'Monthly billing'
-                                            : 'Up to 2 entries per month'}
+                                            : hasFreePro
+                                              ? 'Free for every creator right now — no subscription needed'
+                                              : 'Unlimited entries'}
                                     </CardDescription>
                                 </div>
                                 {isOnPro && subscription && (
@@ -202,14 +210,14 @@ export default function CreatorBillingSettings({
                 </div>
 
                 {/* Upgrade to Pro */}
-                {!isOnPro && proPlan && (
+                {subscriptionsEnabled && !isOnPro && proPlan && (
                     <>
                         <Separator />
                         <div>
                             <Heading
                                 variant="small"
                                 title="Upgrade to Creator Pro"
-                                description="Unlock unlimited entries and priority discovery"
+                                description="Get priority discovery and a verified badge"
                             />
 
                             {/* Interval toggle */}

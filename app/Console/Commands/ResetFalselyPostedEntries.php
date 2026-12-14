@@ -33,6 +33,7 @@ final class ResetFalselyPostedEntries extends Command
 
         if ($entries->isEmpty()) {
             $this->info('No live entries found.');
+
             return 0;
         }
 
@@ -53,8 +54,9 @@ final class ResetFalselyPostedEntries extends Command
             $this->line('');
         }
 
-        if (!$this->option('force') && !$this->confirm("Reset all {$entries->count()} entries?")) {
+        if (! $this->option('force') && ! $this->confirm("Reset all {$entries->count()} entries?")) {
             $this->info('Cancelled.');
+
             return 0;
         }
 
@@ -63,6 +65,7 @@ final class ResetFalselyPostedEntries extends Command
         }
 
         $this->info('✓ All entries have been reset successfully.');
+
         return 0;
     }
 

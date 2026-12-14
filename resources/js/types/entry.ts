@@ -19,6 +19,35 @@ export type TikTokPublishStatus =
     | 'failed'
     | null;
 
+export type TikTokPrivacyLevel =
+    | 'PUBLIC_TO_EVERYONE'
+    | 'MUTUAL_FOLLOW_FRIENDS'
+    | 'FOLLOWER_OF_CREATOR'
+    | 'SELF_ONLY';
+
+export type TikTokCreatorInfo = {
+    nickname: string;
+    username: string;
+    avatar_url: string | null;
+    privacy_level_options: TikTokPrivacyLevel[];
+    comment_disabled: boolean;
+    duet_disabled: boolean;
+    stitch_disabled: boolean;
+    max_video_post_duration_sec: number;
+    video_duration_sec: number | null;
+};
+
+export type TikTokPostPayload = {
+    caption: string;
+    privacy_level: TikTokPrivacyLevel;
+    disable_comment: boolean;
+    disable_duet: boolean;
+    disable_stitch: boolean;
+    brand_content_toggle: boolean;
+    brand_organic_toggle: boolean;
+    music_consent: true;
+};
+
 export type EntryPlatform = Platform & {
     pivot?: {
         posted_url: string | null;
@@ -110,6 +139,10 @@ export type Entry = {
     caption: string | null;
     tags: string[];
     requirements_acknowledged: boolean;
+    /** Creator agreed to hand video ownership to the brand. */
+    usage_rights_accepted_at?: string | null;
+    /** Ownership passed to the brand (deal completed). */
+    rights_transferred_at?: string | null;
     status: EntryStatus;
     rejection_reason: string | null;
     approved_at: string | null;
@@ -130,6 +163,7 @@ export type Entry = {
 export type EntryFormData = {
     save_draft: boolean;
     requirements_acknowledged: boolean;
+    usage_rights_accepted: boolean;
     video_duration_sec: string;
     caption: string;
     tags: string[];

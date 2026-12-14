@@ -17,6 +17,10 @@ final readonly class WalletSummary
         public string $failed,
         public int $paidCount,
         public int $pendingCount,
+        public string $contentEarned = '0.00',
+        public string $contentPending = '0.00',
+        public string $reimbursementsPaid = '0.00',
+        public string $reimbursementsPending = '0.00',
     ) {}
 
     /**
@@ -31,6 +35,10 @@ final readonly class WalletSummary
             'failed_amount' => $this->failed,
             'paid_count' => $this->paidCount,
             'pending_count' => $this->pendingCount,
+            'content_earned' => $this->contentEarned,
+            'content_pending' => $this->contentPending,
+            'reimbursements_paid' => $this->reimbursementsPaid,
+            'reimbursements_pending' => $this->reimbursementsPending,
         ];
     }
 }
