@@ -199,3 +199,24 @@ it('lists only the brand’s owned videos in the content library', function () {
             ->where('videos.data.0.id', $owned->id)
         );
 });
+
+it('leaves campaigns without a downloadable video out of the library filter', function () {
+    $brand = ownershipBrand();
+
+    $withVideo = ownershipCampaign($brand);
+    ownershipEntry($withVideo, ownershipCreator())->update(['rights_transferred_at' => now()]);
+
+    $withoutVideo = ownershipCampaign($brand);
+    ownershipEntry($withoutVideo, ownershipCreator())->update([
+        'rights_transferred_at' => now(),
+        'video_url' => null,
+    ]);
+
+    $this->actingAs($brand)
+        ->get(route('brand.content-library.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('campaigns', 1)
+            ->where('campaigns.0.id', $withVideo->id)
+        );
+});
