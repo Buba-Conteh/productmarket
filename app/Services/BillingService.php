@@ -68,6 +68,10 @@ final readonly class BillingService
     /**
      * True when the creator gets Pro perks — either because they pay for Pro,
      * or because creator subscriptions are switched off and Pro is free for all.
+     *
+     * Gate every Pro perk (verified badge, search priority, fee discounts, ...)
+     * on this method, never on creatorPlanKey() === 'pro', so the
+     * CREATOR_SUBSCRIPTIONS_ENABLED=false switch keeps working.
      */
     public function creatorHasProAccess(User $user): bool
     {
