@@ -9,6 +9,8 @@ use App\Models\CreatorVideo;
 use App\Models\Platform;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Social\Contracts\FetchesVideosById;
+use App\Services\Social\DataObjects\PlatformVideo;
 use App\Services\Social\DataObjects\TokenSet;
 use App\Services\Social\Exceptions\PlatformConnectionException;
 use Carbon\CarbonImmutable;
@@ -152,7 +154,7 @@ final class SocialAccountService
             return null;
         }
 
-        return DB::transaction(function () use ($account, $platform, $videos): int {
+        $count = DB::transaction(function () use ($account, $videos): int {
             $seen = [];
 
             foreach ($videos as $video) {
@@ -160,24 +162,7 @@ final class SocialAccountService
                     continue;
                 }
 
-                CreatorVideo::updateOrCreate(
-                    [
-                        'social_account_id' => $account->id,
-                        'platform_video_id' => $video->platformVideoId,
-                    ],
-                    [
-                        'platform_id' => $platform->id,
-                        'title' => $video->title !== null ? Str::limit($video->title, 480) : null,
-                        'thumbnail_url' => $video->thumbnailUrl,
-                        'share_url' => $video->shareUrl,
-                        'view_count' => $video->viewCount,
-                        'like_count' => $video->likeCount,
-                        'comment_count' => $video->commentCount,
-                        'duration_sec' => $video->durationSec,
-                        'posted_at' => $video->postedAt,
-                        'synced_at' => now(),
-                    ],
-                );
+                $this->storeVideo($account, $video);
 
                 $seen[] = $video->platformVideoId;
             }
@@ -198,6 +183,71 @@ final class SocialAccountService
 
             return count($seen);
         });
+
+        if ($provider instanceof FetchesVideosById) {
+            $this->refreshOlderVideos($account, $provider, $videos);
+        }
+
+        return $count;
+    }
+
+    /**
+     * Renew pinned videos that are too old for the recent batch. Their cover
+     * URLs expire like any other, and nothing else would replace them.
+     *
+     * @param  PlatformVideo[]  $recentVideos
+     */
+    private function refreshOlderVideos(SocialAccount $account, FetchesVideosById $provider, array $recentVideos): void
+    {
+        $recentIds = array_map(fn (PlatformVideo $video): string => $video->platformVideoId, $recentVideos);
+
+        $olderIds = CreatorVideo::where('social_account_id', $account->id)
+            ->whereNotIn('platform_video_id', $recentIds)
+            ->pluck('platform_video_id')
+            ->all();
+
+        if ($olderIds === []) {
+            return;
+        }
+
+        try {
+            $videos = $provider->fetchVideosByIds($account, $olderIds);
+        } catch (Throwable $e) {
+            Log::warning('social_account_older_video_sync_failed', [
+                'social_account_id' => $account->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return;
+        }
+
+        foreach ($videos as $video) {
+            if (in_array($video->platformVideoId, $olderIds, true)) {
+                $this->storeVideo($account, $video);
+            }
+        }
+    }
+
+    private function storeVideo(SocialAccount $account, PlatformVideo $video): void
+    {
+        CreatorVideo::updateOrCreate(
+            [
+                'social_account_id' => $account->id,
+                'platform_video_id' => $video->platformVideoId,
+            ],
+            [
+                'platform_id' => $account->platform_id,
+                'title' => $video->title !== null ? Str::limit($video->title, 480) : null,
+                'thumbnail_url' => $video->thumbnailUrl,
+                'share_url' => $video->shareUrl,
+                'view_count' => $video->viewCount,
+                'like_count' => $video->likeCount,
+                'comment_count' => $video->commentCount,
+                'duration_sec' => $video->durationSec,
+                'posted_at' => $video->postedAt,
+                'synced_at' => now(),
+            ],
+        );
     }
 
     /**
@@ -234,7 +284,13 @@ final class SocialAccountService
 
         try {
             $tokens = $provider->refreshAccessToken($account);
-        } catch (PlatformConnectionException) {
+        } catch (PlatformConnectionException $e) {
+            Log::warning('social_account_token_refresh_failed', [
+                'social_account_id' => $account->id,
+                'platform' => $platform->slug,
+                'message' => $e->getMessage(),
+            ]);
+
             return false;
         }
 
