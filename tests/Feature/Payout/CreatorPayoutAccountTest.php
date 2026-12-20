@@ -9,6 +9,7 @@ use App\Models\CreatorProfile;
 use App\Models\Entry;
 use App\Models\Industry;
 use App\Models\Payout;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\CreatorWalletService;
 use App\Services\PayoutService;
@@ -17,6 +18,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Stripe\Account;
+use Tests\Support\FakeStripe;
 
 uses(RefreshDatabase::class);
 
@@ -245,4 +247,92 @@ it('lets an admin retry a failed payout', function () {
     expect($payout->fresh()->status)->toBe('pending')
         ->and((float) $creator->fresh()->pending_earnings)->toBe(85.0);
     Queue::assertPushed(ProcessPayoutJob::class, 1);
+});
+
+function payoutAdmin(): User
+{
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->assignRole('admin');
+
+    return $admin;
+}
+
+describe('admin sends a pending payout', function () {
+    beforeEach(function () {
+        Queue::fake();
+        $this->stripe = FakeStripe::install();
+        $this->creator = payoutCreator([
+            'stripe_connect_id' => 'acct_1',
+            'stripe_connect_status' => 'active',
+            'pending_earnings' => 85,
+        ]);
+    });
+
+    afterEach(fn () => FakeStripe::uninstall());
+
+    it('transfers it at once, even below the minimum payout', function () {
+        PlatformSetting::current()->update(['min_creator_payout' => 500]);
+        $payout = payoutFor($this->creator);
+
+        $this->actingAs(payoutAdmin())
+            ->post("/admin/payouts/{$payout->id}/send")
+            ->assertSessionHas('success');
+
+        $transfers = $this->stripe->callsTo('/v1/transfers', 'POST');
+
+        expect($payout->fresh()->status)->toBe('paid')
+            ->and($transfers)->toHaveCount(1)
+            ->and($transfers[0]['params']['amount'])->toBe(8500)
+            ->and($transfers[0]['params']['destination'])->toBe('acct_1')
+            ->and((float) $this->creator->fresh()->pending_earnings)->toBe(0.0);
+    });
+
+    it('never pays the same payout twice', function () {
+        $payout = payoutFor($this->creator);
+        $admin = payoutAdmin();
+
+        $this->actingAs($admin)->post("/admin/payouts/{$payout->id}/send");
+        $this->actingAs($admin)
+            ->post("/admin/payouts/{$payout->id}/send")
+            ->assertSessionHas('error');
+
+        expect($this->stripe->callsTo('/v1/transfers', 'POST'))->toHaveCount(1);
+    });
+
+    it('shows why Stripe refused it and keeps the automatic retry', function () {
+        $this->stripe->replyOnce('/v1/transfers', ['error' => [
+            'type' => 'invalid_request_error',
+            'message' => 'Insufficient funds.',
+        ]], 400);
+        $payout = payoutFor($this->creator);
+
+        $this->actingAs(payoutAdmin())
+            ->post("/admin/payouts/{$payout->id}/send")
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'Insufficient funds.'));
+
+        expect($payout->fresh()->status)->toBe('pending');
+        Queue::assertPushed(ProcessPayoutJob::class, 1);
+    });
+
+    it('does nothing when the creator has no active payout account', function () {
+        $this->creator->update(['stripe_connect_status' => 'restricted']);
+        $payout = payoutFor($this->creator);
+
+        $this->actingAs(payoutAdmin())
+            ->post("/admin/payouts/{$payout->id}/send")
+            ->assertSessionHas('error');
+
+        expect($payout->fresh()->status)->toBe('pending')
+            ->and($this->stripe->calls)->toBeEmpty();
+    });
+
+    it('is only for admins', function () {
+        $payout = payoutFor($this->creator);
+
+        $this->actingAs($this->creator->user)
+            ->post("/admin/payouts/{$payout->id}/send")
+            ->assertForbidden();
+
+        expect($payout->fresh()->status)->toBe('pending');
+    });
 });
