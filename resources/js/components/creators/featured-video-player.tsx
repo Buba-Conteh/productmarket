@@ -1,4 +1,5 @@
 import { ExternalLink, Play } from 'lucide-react';
+import { VideoCover } from '@/components/videos/video-cover';
 import type { FeaturedVideo } from '@/types/profile';
 import { platformLabel } from './platform-chip';
 
@@ -56,15 +57,13 @@ export function VideoPoster({ video }: { video: FeaturedVideo }) {
 
     return (
         <div className="relative size-full bg-black">
-            {video.thumbnail_url ? (
-                <img
-                    src={video.thumbnail_url}
-                    alt=""
-                    className="size-full object-cover opacity-80"
-                />
-            ) : (
-                <div className="size-full bg-gradient-to-br from-primary/30 via-neutral-900 to-black" />
-            )}
+            <VideoCover
+                src={video.thumbnail_url}
+                className="size-full object-cover opacity-80"
+                fallback={
+                    <div className="size-full bg-gradient-to-br from-primary/30 via-neutral-900 to-black" />
+                }
+            />
 
             <div className="absolute inset-0 flex items-center justify-center">
                 {linkOut ? (

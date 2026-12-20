@@ -1,4 +1,5 @@
 import { ExternalLink, Eye, Heart, MessageCircle, Play } from 'lucide-react';
+import { VideoCover } from '@/components/videos/video-cover';
 import { formatCompactNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PlatformVideoItem } from '@/types/profile';
@@ -60,18 +61,16 @@ export function PlatformVideoCard({ video, platformSlug }: Props) {
             className="group w-[168px] shrink-0 snap-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
             <div className="relative aspect-[9/16] overflow-hidden rounded-xl border bg-muted">
-                {video.thumbnail_url ? (
-                    <img
-                        src={video.thumbnail_url}
-                        alt={video.title ?? `${platformSlug} video`}
-                        loading="lazy"
-                        className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                ) : (
-                    <div className="flex size-full items-center justify-center bg-gradient-to-br from-muted to-muted-foreground/20">
-                        <Play className="size-8 text-muted-foreground" />
-                    </div>
-                )}
+                <VideoCover
+                    src={video.thumbnail_url}
+                    alt={video.title ?? `${platformSlug} video`}
+                    className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    fallback={
+                        <div className="flex size-full items-center justify-center bg-gradient-to-br from-muted to-muted-foreground/20">
+                            <Play className="size-8 text-muted-foreground" />
+                        </div>
+                    }
+                />
 
                 {/* Hover affordance */}
                 <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition group-hover:bg-black/30 group-hover:opacity-100">

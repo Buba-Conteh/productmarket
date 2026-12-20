@@ -5,18 +5,27 @@ declare(strict_types=1);
 namespace App\Services\Social\Providers;
 
 use App\Models\SocialAccount;
+use App\Services\Social\Contracts\FetchesVideosById;
 use App\Services\Social\DataObjects\ConnectedAccount;
 use App\Services\Social\DataObjects\PlatformVideo;
 use App\Services\Social\DataObjects\TokenSet;
 use App\Services\Social\Exceptions\PlatformConnectionException;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-final class TikTokProvider extends AbstractOAuthProvider
+final class TikTokProvider extends AbstractOAuthProvider implements FetchesVideosById
 {
     private const USER_INFO_URL = 'https://open.tiktokapis.com/v2/user/info/';
 
     private const VIDEO_LIST_URL = 'https://open.tiktokapis.com/v2/video/list/';
+
+    private const VIDEO_QUERY_URL = 'https://open.tiktokapis.com/v2/video/query/';
+
+    private const VIDEO_FIELDS = 'id,title,video_description,cover_image_url,share_url,view_count,like_count,comment_count,create_time,duration';
+
+    /** Most IDs TikTok accepts in one video query. */
+    private const VIDEO_QUERY_LIMIT = 20;
 
     private int $lastCommentCount = 0;
 
@@ -105,18 +114,59 @@ final class TikTokProvider extends AbstractOAuthProvider
 
         $response = Http::withToken($account->oauth_token)
             ->post(
-                self::VIDEO_LIST_URL.'?fields=id,title,video_description,cover_image_url,share_url,view_count,like_count,comment_count,create_time,duration',
+                self::VIDEO_LIST_URL.'?fields='.self::VIDEO_FIELDS,
                 ['max_count' => min($limit, 20)],
             );
 
-        if ($response->failed()) {
+        return $this->parseVideos($response);
+    }
+
+    /**
+     * TikTok cover URLs expire after 6 hours; querying a video by ID returns a
+     * fresh one.
+     *
+     * @param  list<string>  $platformVideoIds
+     * @return PlatformVideo[]
+     */
+    public function fetchVideosByIds(SocialAccount $account, array $platformVideoIds): array
+    {
+        if ($this->stubMode()) {
             return [];
+        }
+
+        $videos = [];
+
+        foreach (array_chunk($platformVideoIds, self::VIDEO_QUERY_LIMIT) as $ids) {
+            $response = Http::withToken($account->oauth_token)
+                ->post(self::VIDEO_QUERY_URL.'?fields='.self::VIDEO_FIELDS, [
+                    'filters' => ['video_ids' => $ids],
+                ]);
+
+            array_push($videos, ...$this->parseVideos($response));
+        }
+
+        return $videos;
+    }
+
+    /**
+     * Failures throw rather than return an empty list: an empty list means the
+     * creator has no videos, and the sync would delete the stored ones.
+     *
+     * @return PlatformVideo[]
+     */
+    private function parseVideos(Response $response): array
+    {
+        if ($response->failed() || $response->json('error.code', 'ok') !== 'ok') {
+            throw PlatformConnectionException::syncFailed(
+                'tiktok',
+                (string) $response->json('error.message', "HTTP {$response->status()}"),
+            );
         }
 
         return array_map(
             fn (array $v) => new PlatformVideo(
                 platformVideoId: (string) ($v['id'] ?? ''),
-                title: $v['title'] ?: ($v['video_description'] ?? null),
+                title: ($v['title'] ?? null) ?: ($v['video_description'] ?? null),
                 thumbnailUrl: $v['cover_image_url'] ?? null,
                 shareUrl: $v['share_url'] ?? null,
                 viewCount: (int) ($v['view_count'] ?? 0),
@@ -127,7 +177,7 @@ final class TikTokProvider extends AbstractOAuthProvider
                     ? CarbonImmutable::createFromTimestamp((int) $v['create_time'])
                     : null,
             ),
-            $response->json('data.videos', []),
+            $response->json('data.videos') ?? [],
         );
     }
 

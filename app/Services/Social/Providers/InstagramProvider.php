@@ -176,7 +176,7 @@ final class InstagramProvider extends AbstractOAuthProvider
         ]);
 
         if ($response->failed()) {
-            return [];
+            throw PlatformConnectionException::syncFailed('instagram', "HTTP {$response->status()}");
         }
 
         $videos = [];
