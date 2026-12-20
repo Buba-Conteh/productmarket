@@ -1,5 +1,6 @@
 import { Eye, Play } from 'lucide-react';
 import { formatDuration } from '@/components/videos/platform-video-card';
+import { VideoCover } from '@/components/videos/video-cover';
 import { formatCompactNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { FeaturedVideo } from '@/types/profile';
@@ -32,16 +33,13 @@ export function FeaturedVideoThumb({ video, onClick, className }: Props) {
                 className,
             )}
         >
-            {video.thumbnail_url ? (
-                <img
-                    src={video.thumbnail_url}
-                    alt=""
-                    loading="lazy"
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                />
-            ) : (
-                <span className="flex size-full items-center justify-center bg-gradient-to-br from-primary/30 via-muted to-muted" />
-            )}
+            <VideoCover
+                src={video.thumbnail_url}
+                className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                fallback={
+                    <span className="flex size-full items-center justify-center bg-gradient-to-br from-primary/30 via-muted to-muted" />
+                }
+            />
 
             <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/25">
                 <span className="flex size-9 items-center justify-center rounded-full bg-white/90 text-black opacity-0 shadow-lg transition group-hover:opacity-100">

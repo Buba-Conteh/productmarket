@@ -116,7 +116,7 @@ final class YouTubeProvider extends AbstractOAuthProvider
             ->get(self::CHANNELS_URL, ['part' => 'contentDetails', 'mine' => 'true']);
 
         if ($channel->failed()) {
-            return [];
+            throw PlatformConnectionException::syncFailed('youtube', "HTTP {$channel->status()}");
         }
 
         $uploadsPlaylist = $channel->json('items.0.contentDetails.relatedPlaylists.uploads');
@@ -133,7 +133,7 @@ final class YouTubeProvider extends AbstractOAuthProvider
             ]);
 
         if ($playlist->failed()) {
-            return [];
+            throw PlatformConnectionException::syncFailed('youtube', "HTTP {$playlist->status()}");
         }
 
         $videoIds = array_values(array_filter(array_map(
@@ -152,7 +152,7 @@ final class YouTubeProvider extends AbstractOAuthProvider
             ]);
 
         if ($videos->failed()) {
-            return [];
+            throw PlatformConnectionException::syncFailed('youtube', "HTTP {$videos->status()}");
         }
 
         return array_map(function (array $v): PlatformVideo {

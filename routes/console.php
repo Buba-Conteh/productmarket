@@ -47,7 +47,7 @@ if ((bool) config('social_oauth.sync.enabled', true)) {
         ->name('refresh-expiring-social-tokens')
         ->withoutOverlapping();
 
-    $statsFrequencyHours = max(1, (int) config('social_oauth.sync.stats_frequency_hours', 12));
+    $statsFrequencyHours = max(1, (int) config('social_oauth.sync.stats_frequency_hours', 4));
 
     Schedule::job(new SyncSocialAccountStatsJob)
         ->cron("30 */{$statsFrequencyHours} * * *")

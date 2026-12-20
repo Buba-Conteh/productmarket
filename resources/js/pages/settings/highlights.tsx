@@ -28,6 +28,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDuration } from '@/components/videos/platform-video-card';
+import { VideoCover } from '@/components/videos/video-cover';
 import { formatCompactNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { FeaturedVideo } from '@/types/profile';
@@ -259,19 +260,17 @@ export default function CreatorHighlightsSettings({
                                                 className="group relative overflow-hidden rounded-xl border border-primary/40 bg-card shadow-2xs"
                                             >
                                                 <div className="relative aspect-[9/16] w-full overflow-hidden bg-muted">
-                                                    {video.thumbnail_url ? (
-                                                        <img
-                                                            src={
-                                                                video.thumbnail_url
-                                                            }
-                                                            alt=""
-                                                            className="size-full object-cover"
-                                                        />
-                                                    ) : (
-                                                        <div className="flex size-full items-center justify-center bg-gradient-to-br from-primary/25 via-muted to-muted">
-                                                            <Film className="size-6 text-muted-foreground/60" />
-                                                        </div>
-                                                    )}
+                                                    <VideoCover
+                                                        src={
+                                                            video.thumbnail_url
+                                                        }
+                                                        className="size-full object-cover"
+                                                        fallback={
+                                                            <div className="flex size-full items-center justify-center bg-gradient-to-br from-primary/25 via-muted to-muted">
+                                                                <Film className="size-6 text-muted-foreground/60" />
+                                                            </div>
+                                                        }
+                                                    />
 
                                                     <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/65 to-transparent p-2">
                                                         <span className="inline-flex items-center rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow">
@@ -471,22 +470,19 @@ export default function CreatorHighlightsSettings({
                                             onClick={() => toggleVideo(video)}
                                             className="relative block aspect-[9/16] w-full overflow-hidden bg-muted text-left focus-visible:outline-none"
                                         >
-                                            {video.thumbnail_url ? (
-                                                <img
-                                                    src={video.thumbnail_url}
-                                                    alt=""
-                                                    loading="lazy"
-                                                    className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                                />
-                                            ) : (
-                                                <div className="flex size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-primary/25 via-muted to-muted px-3 text-center">
-                                                    <Film className="size-6 text-muted-foreground/70" />
-                                                    <span className="line-clamp-2 text-xs font-medium text-foreground/80">
-                                                        {video.title ??
-                                                            'TikTok video'}
-                                                    </span>
-                                                </div>
-                                            )}
+                                            <VideoCover
+                                                src={video.thumbnail_url}
+                                                className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                fallback={
+                                                    <div className="flex size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-primary/25 via-muted to-muted px-3 text-center">
+                                                        <Film className="size-6 text-muted-foreground/70" />
+                                                        <span className="line-clamp-2 text-xs font-medium text-foreground/80">
+                                                            {video.title ??
+                                                                'TikTok video'}
+                                                        </span>
+                                                    </div>
+                                                }
+                                            />
 
                                             {/* Top overlay: TikTok chip + selection pill */}
                                             <div className="absolute inset-x-0 top-0 flex items-center justify-between p-2">
