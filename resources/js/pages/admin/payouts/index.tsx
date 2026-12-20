@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { RotateCw, Wallet } from 'lucide-react';
 import { useState } from 'react';
+import { SendPayoutDialog } from '@/components/admin/send-payout-dialog';
 import { StatCard } from '@/components/dashboard/stat-card';
 import Heading from '@/components/heading';
 import { FlashAlert } from '@/components/shared/flash-alert';
@@ -39,6 +40,7 @@ type AdminPayout = {
     retry_count: number;
     created_at: string;
     can_retry: boolean;
+    can_send: boolean;
 };
 
 type Paginator = {
@@ -170,6 +172,13 @@ function PayoutRow({ payout }: { payout: AdminPayout }) {
             </TableCell>
             <TableCell className="text-right">
                 {payout.can_retry && <RetryButton payoutId={payout.id} />}
+                {payout.can_send && (
+                    <SendPayoutDialog
+                        payoutId={payout.id}
+                        creatorName={payout.creator_name}
+                        amount={payout.net_amount}
+                    />
+                )}
             </TableCell>
         </TableRow>
     );

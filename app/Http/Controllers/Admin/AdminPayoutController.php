@@ -9,6 +9,7 @@ use App\Models\Payout;
 use App\Services\PayoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -52,6 +53,7 @@ final class AdminPayoutController extends Controller
                 'retry_count' => $payout->retry_count,
                 'created_at' => $payout->created_at->toISOString(),
                 'can_retry' => $payout->status === 'failed',
+                'can_send' => $payout->status === 'pending' && (bool) $payout->creator?->canReceivePayouts(),
             ]);
 
         return Inertia::render('admin/payouts/index', [
@@ -81,5 +83,35 @@ final class AdminPayoutController extends Controller
             : 'Payout restored. It will be sent once the creator connects a payout account.';
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Send a pending payout now, even below the minimum payout. Runs in the
+     * request rather than the queue so the admin sees what Stripe answered.
+     */
+    public function send(Request $request, Payout $payout, PayoutService $payoutService): RedirectResponse
+    {
+        if ($payout->status !== 'pending') {
+            return back()->with('error', 'Only pending payouts can be sent.');
+        }
+
+        if (! $payout->creator->canReceivePayouts()) {
+            return back()->with('error', 'This creator has no active payout account yet.');
+        }
+
+        Log::info('Admin sent a payout manually', [
+            'payout_id' => $payout->id,
+            'admin_id' => $request->user()->id,
+        ]);
+
+        $payoutService->executeTransfer($payout, ignoreMinimum: true);
+        $payout->refresh();
+
+        return match ($payout->status) {
+            'paid' => back()->with('success', 'Payout sent to the creator.'),
+            'processing' => back()->with('error', 'This payout is already being sent.'),
+            'failed' => back()->with('error', "Stripe refused the payout: {$payout->failure_reason}"),
+            default => back()->with('error', "Stripe refused the payout: {$payout->failure_reason} It will be tried again automatically in 15 minutes."),
+        };
     }
 }
