@@ -6,12 +6,28 @@ namespace App\Http\Controllers\Billing;
 
 use App\Models\User;
 use App\Services\BillingService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Laravel\Cashier\Http\Controllers\WebhookController as CashierWebhook;
 use Symfony\Component\HttpFoundation\Response;
 
 final class WebhookController extends CashierWebhook
 {
+    /**
+     * Cashier only checks signatures when a secret is set, so without one
+     * anybody could post fake events. Refuse them all instead.
+     */
+    public function handleWebhook(Request $request): Response
+    {
+        if (! config('cashier.webhook.secret')) {
+            Log::error('Stripe webhook received but STRIPE_WEBHOOK_SECRET is not set.');
+
+            return new Response('Webhook secret not configured', 500);
+        }
+
+        return parent::handleWebhook($request);
+    }
+
     /**
      * Handle subscription created event.
      */

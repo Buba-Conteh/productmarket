@@ -6,7 +6,7 @@ use App\Http\Controllers\Billing\BillingController;
 use App\Http\Controllers\Billing\ConnectWebhookController;
 use App\Http\Controllers\Billing\WebhookController;
 use App\Http\Middleware\EnsureOnboardingComplete;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -15,11 +15,12 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::post('/stripe/webhook', [WebhookController::class, 'handleWebhook'])
+    ->withoutMiddleware([PreventRequestForgery::class])
     ->name('cashier.webhook');
 
 // Connect events (creator payout accounts) — separate endpoint + signing secret.
 Route::post('/stripe/connect/webhook', ConnectWebhookController::class)
-    ->withoutMiddleware([ValidateCsrfToken::class])
+    ->withoutMiddleware([PreventRequestForgery::class])
     ->name('stripe.connect.webhook');
 
 /*
