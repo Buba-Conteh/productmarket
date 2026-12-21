@@ -16,6 +16,8 @@ Route::middleware(['auth', 'verified', 'role:admin'])->prefix('admin')->name('ad
         Route::get('/', [AdminUserController::class, 'index'])->name('index');
         Route::get('{user}', [AdminUserController::class, 'show'])->name('show');
         Route::patch('{user}/status', [AdminUserController::class, 'updateStatus'])->name('update-status');
+        Route::post('{user}/verify-email', [AdminUserController::class, 'verifyEmail'])->name('verify-email');
+        Route::post('{user}/social-accounts/{socialAccount}/sync', [AdminUserController::class, 'syncSocialAccount'])->name('sync-social');
     });
 
     Route::prefix('early-access')->name('early-access.')->group(function () {
