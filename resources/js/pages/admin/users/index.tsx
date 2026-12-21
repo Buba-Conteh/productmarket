@@ -14,10 +14,8 @@ import {
     X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import {
-    UserStatusConfirmDialog,
-    type PendingStatusChange,
-} from '@/components/admin/user-status-confirm-dialog';
+import { UserStatusConfirmDialog } from '@/components/admin/user-status-confirm-dialog';
+import type { PendingStatusChange } from '@/components/admin/user-status-confirm-dialog';
 import Heading from '@/components/heading';
 import { FlashAlert } from '@/components/shared/flash-alert';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -122,7 +120,10 @@ const ROLE_BADGE: Record<string, string> = {
         'text-green-600 bg-green-50 dark:bg-green-950 dark:text-green-400 border-green-200 dark:border-green-800',
 };
 
-const CONNECT_STATUS_LABEL: Record<string, { label: string; className: string }> = {
+const CONNECT_STATUS_LABEL: Record<
+    string,
+    { label: string; className: string }
+> = {
     active: {
         label: 'Payouts active',
         className: 'text-green-600 dark:text-green-400',
@@ -373,9 +374,12 @@ export default function AdminUsersIndex({
                                     <TableRow key={user.id}>
                                         <TableCell>
                                             <Link
-                                                href={route('admin.users.show', {
-                                                    user: user.id,
-                                                })}
+                                                href={route(
+                                                    'admin.users.show',
+                                                    {
+                                                        user: user.id,
+                                                    },
+                                                )}
                                                 className="group flex items-center gap-3"
                                             >
                                                 <Avatar className="size-9 shrink-0">
@@ -512,7 +516,7 @@ export default function AdminUsersIndex({
                                                                 ' ',
                                                             )}
                                                         </Badge>
-                                                        <span className="capitalize text-muted-foreground">
+                                                        <span className="text-muted-foreground capitalize">
                                                             {user.subscription.stripe_status.replaceAll(
                                                                 '_',
                                                                 ' ',
