@@ -1,7 +1,7 @@
 # Admin — Send a payout manually
 
 **Status:** 🟡 Implemented — awaiting staging verification
-**Branch:** `feature/admin-send-payout`
+**Branch:** `feature/admin-send-payout`, then `feature/payout-send-code` (emailed code)
 **Related roadmap items:** 6.7 Payout retry logic, 6.10 Minimum payout threshold
 
 ## Overview
@@ -22,6 +22,20 @@ below the minimum payout or its queued job never ran.
 - If Stripe refuses, the reason is shown and the usual retry rules apply: one
   automatic retry after 15 minutes, then `failed` (use **Retry**).
 - Each manual send is logged with the admin's ID.
+
+### Emailed code
+
+`PayoutSendCodeService` + `payout_send_codes` table (additive migration).
+
+- Clicking **Send now** emails the admin a 6-digit code
+  (`POST /admin/payouts/{payout}/send-code`). The payout is only sent once they
+  enter it.
+- A code works once, for 10 minutes, for the admin who asked and that payout only.
+- Codes are stored hashed. A new code cancels the admin's earlier ones.
+- 5 wrong guesses kill a code; 5 codes per 10 minutes per admin.
+- The email is sent in the request, not queued, and names the amount and creator.
+- A code is used up even if Stripe then refuses the payout; trying again needs a new one.
+- **Retry** (failed payouts) and automatic payouts don't ask for a code.
 
 It only sends payouts that already exist. It can't create a payment for an
 arbitrary amount.

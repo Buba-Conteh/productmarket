@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payout;
+use App\Services\PayoutSendCodeService;
 use App\Services\PayoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -85,18 +86,39 @@ final class AdminPayoutController extends Controller
         return back()->with('success', $message);
     }
 
-    /**
-     * Send a pending payout now, even below the minimum payout. Runs in the
-     * request rather than the queue so the admin sees what Stripe answered.
-     */
-    public function send(Request $request, Payout $payout, PayoutService $payoutService): RedirectResponse
+    /** Email the admin a one-time code that confirms sending this payout. */
+    public function sendCode(Request $request, Payout $payout, PayoutSendCodeService $codes): RedirectResponse
     {
-        if ($payout->status !== 'pending') {
-            return back()->with('error', 'Only pending payouts can be sent.');
+        if ($reason = $this->cannotSendReason($payout)) {
+            return back()->withErrors(['code' => $reason]);
         }
 
-        if (! $payout->creator->canReceivePayouts()) {
-            return back()->with('error', 'This creator has no active payout account yet.');
+        $codes->send($request->user(), $payout);
+
+        return back();
+    }
+
+    /**
+     * Send a pending payout now, even below the minimum payout, once the admin
+     * has entered their emailed code. Runs in the request rather than the queue
+     * so the admin sees what Stripe answered.
+     */
+    public function send(
+        Request $request,
+        Payout $payout,
+        PayoutService $payoutService,
+        PayoutSendCodeService $codes,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'digits:'.PayoutSendCodeService::LENGTH],
+        ]);
+
+        if ($reason = $this->cannotSendReason($payout)) {
+            return back()->with('error', $reason);
+        }
+
+        if (! $codes->verify($request->user(), $payout, $validated['code'])) {
+            return back()->withErrors(['code' => 'That code is wrong or has expired.']);
         }
 
         Log::info('Admin sent a payout manually', [
@@ -112,6 +134,15 @@ final class AdminPayoutController extends Controller
             'processing' => back()->with('error', 'This payout is already being sent.'),
             'failed' => back()->with('error', "Stripe refused the payout: {$payout->failure_reason}"),
             default => back()->with('error', "Stripe refused the payout: {$payout->failure_reason} It will be tried again automatically in 15 minutes."),
+        };
+    }
+
+    private function cannotSendReason(Payout $payout): ?string
+    {
+        return match (true) {
+            $payout->status !== 'pending' => 'Only pending payouts can be sent.',
+            ! $payout->creator->canReceivePayouts() => 'This creator has no active payout account yet.',
+            default => null,
         };
     }
 }
