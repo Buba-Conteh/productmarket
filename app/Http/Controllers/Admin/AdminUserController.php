@@ -209,9 +209,11 @@ final class AdminUserController extends Controller
     private function serializeBrand(BrandProfile $brand): array
     {
         $campaignsQuery = $brand->campaigns();
+        // "Held" is what is still in escrow, matching the admin analytics figure:
+        // total_held keeps the original deposit after money is paid out.
         $escrowTotals = EscrowTransaction::query()
             ->where('brand_profile_id', $brand->id)
-            ->selectRaw('COALESCE(SUM(total_held), 0) as held, COALESCE(SUM(total_released), 0) as released, COALESCE(SUM(total_refunded), 0) as refunded')
+            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('held', 'partially_released') THEN total_held - total_released - total_refunded ELSE 0 END), 0) as held, COALESCE(SUM(total_released), 0) as released, COALESCE(SUM(total_refunded), 0) as refunded")
             ->first();
 
         $recentCampaigns = $brand->campaigns()
@@ -346,7 +348,7 @@ final class AdminUserController extends Controller
             'pending_earnings' => (string) $creator->pending_earnings,
             'stats' => [
                 'total_entries' => (clone $entriesQuery)->count(),
-                'approved_entries' => (clone $entriesQuery)->whereIn('status', ['approved', 'live', 'winner', 'paid'])->count(),
+                'approved_entries' => (clone $entriesQuery)->whereIn('status', ['approved', 'live', 'won'])->count(),
                 'applications_count' => $creator->campaignApplications()->count(),
                 'payouts_count' => (clone $payoutsQuery)->count(),
                 'failed_payouts_count' => (clone $payoutsQuery)->where('status', 'failed')->count(),

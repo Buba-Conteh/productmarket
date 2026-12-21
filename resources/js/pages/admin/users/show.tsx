@@ -16,18 +16,12 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { CopyableCode } from '@/components/admin/copyable-code';
-import {
-    UserBrandSection,
-    type AdminBrandDetail,
-} from '@/components/admin/user-brand-section';
-import {
-    UserCreatorSection,
-    type AdminCreatorDetail,
-} from '@/components/admin/user-creator-section';
-import {
-    UserStatusConfirmDialog,
-    type PendingStatusChange,
-} from '@/components/admin/user-status-confirm-dialog';
+import { UserBrandSection } from '@/components/admin/user-brand-section';
+import type { AdminBrandDetail } from '@/components/admin/user-brand-section';
+import { UserCreatorSection } from '@/components/admin/user-creator-section';
+import type { AdminCreatorDetail } from '@/components/admin/user-creator-section';
+import { UserStatusConfirmDialog } from '@/components/admin/user-status-confirm-dialog';
+import type { PendingStatusChange } from '@/components/admin/user-status-confirm-dialog';
 import { FlashAlert } from '@/components/shared/flash-alert';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';

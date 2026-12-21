@@ -111,9 +111,11 @@ function connectBadgeVariant(
     if (status === 'active') {
         return 'default';
     }
+
     if (status === 'restricted') {
         return 'destructive';
     }
+
     if (status === 'pending') {
         return 'secondary';
     }
@@ -127,9 +129,11 @@ function tokenBadgeVariant(
     if (status === 'healthy') {
         return 'default';
     }
+
     if (status === 'expiring') {
         return 'secondary';
     }
+
     if (status === 'expired') {
         return 'destructive';
     }
@@ -143,9 +147,11 @@ function payoutStatusVariant(
     if (status === 'paid') {
         return 'default';
     }
+
     if (status === 'failed') {
         return 'destructive';
     }
+
     if (status === 'processing' || status === 'pending') {
         return 'secondary';
     }
@@ -236,7 +242,9 @@ export function UserCreatorSection({
 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardDescription>Payouts &amp; Products</CardDescription>
+                        <CardDescription>
+                            Payouts &amp; Products
+                        </CardDescription>
                         <Package className="size-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
@@ -284,7 +292,9 @@ export function UserCreatorSection({
                     {creator.bio ? (
                         <p className="text-muted-foreground">{creator.bio}</p>
                     ) : (
-                        <p className="text-muted-foreground">No bio provided.</p>
+                        <p className="text-muted-foreground">
+                            No bio provided.
+                        </p>
                     )}
 
                     <div>

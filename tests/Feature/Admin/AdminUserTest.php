@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Jobs\SyncSocialAccountStatsJob;
+use App\Models\EscrowTransaction;
+use App\Models\Platform;
+use App\Models\SocialAccount;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
@@ -210,6 +215,7 @@ test('admin can view full brand details on user show page', function () {
         'title' => 'Summer Launch',
         'brief' => 'Create a short product demo.',
         'status' => 'active',
+        'platform_fee_pct' => 15,
     ]);
 
     $this->actingAs($admin)
@@ -228,7 +234,7 @@ test('admin can view full brand details on user show page', function () {
 });
 
 test('admin can view full creator details and queue a social account sync', function () {
-    \Illuminate\Support\Facades\Queue::fake();
+    Queue::fake();
 
     $admin = makeAdmin();
     $creatorUser = User::factory()->create(['email_verified_at' => now()]);
@@ -242,11 +248,11 @@ test('admin can view full creator details and queue a social account sync', func
         'onboarding_completed_at' => now(),
     ]);
 
-    $platform = \App\Models\Platform::firstOrCreate(
+    $platform = Platform::firstOrCreate(
         ['slug' => 'tiktok'],
         ['name' => 'TikTok', 'is_active' => true, 'sort_order' => 1],
     );
-    $account = \App\Models\SocialAccount::create([
+    $account = SocialAccount::create([
         'user_id' => $creatorUser->id,
         'platform_id' => $platform->id,
         'handle' => 'mayacreates',
@@ -274,8 +280,8 @@ test('admin can view full creator details and queue a social account sync', func
         ->post(route('admin.users.sync-social', [$creatorUser, $account]))
         ->assertRedirect();
 
-    \Illuminate\Support\Facades\Queue::assertPushed(
-        \App\Jobs\SyncSocialAccountStatsJob::class,
+    Queue::assertPushed(
+        SyncSocialAccountStatsJob::class,
         fn ($job) => $job->socialAccountId === $account->id,
     );
 
@@ -298,4 +304,81 @@ test('admin can manually verify an unverified user email', function () {
         ->assertRedirect();
 
     expect($unverified->fresh()->email_verified_at)->not->toBeNull();
+});
+
+test('brand escrow held only counts money still in escrow', function () {
+    $brandUser = makeRegularUser();
+    $brand = $brandUser->brandProfile()->create(['company_name' => 'Glow Labs']);
+
+    $deposits = [
+        ['held' => 1000, 'released' => 1000, 'refunded' => 0, 'status' => 'fully_released'],
+        ['held' => 500, 'released' => 200, 'refunded' => 50, 'status' => 'partially_released'],
+        ['held' => 300, 'released' => 0, 'refunded' => 0, 'status' => 'held'],
+    ];
+
+    foreach ($deposits as $index => $deposit) {
+        $campaign = $brand->campaigns()->create([
+            'type' => 'contest',
+            'title' => "Campaign {$index}",
+            'brief' => 'Create a short product demo.',
+            'status' => 'active',
+            'platform_fee_pct' => 15,
+        ]);
+
+        EscrowTransaction::create([
+            'campaign_id' => $campaign->id,
+            'brand_profile_id' => $brand->id,
+            'total_held' => $deposit['held'],
+            'total_released' => $deposit['released'],
+            'total_refunded' => $deposit['refunded'],
+            'stripe_payment_intent_id' => "pi_{$index}",
+            'status' => $deposit['status'],
+        ]);
+    }
+
+    $this->actingAs(makeAdmin())
+        ->get(route('admin.users.show', $brandUser))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('brand.stats.escrow_held', fn ($value) => (float) $value === 550.0)
+            ->where('brand.stats.escrow_released', fn ($value) => (float) $value === 1200.0)
+            ->where('brand.stats.escrow_refunded', fn ($value) => (float) $value === 50.0)
+        );
+});
+
+test('contest wins count as approved entries', function () {
+    $brand = makeRegularUser()->brandProfile()->create(['company_name' => 'Glow Labs']);
+    $creatorUser = User::factory()->create(['email_verified_at' => now()]);
+    $creatorUser->assignRole('creator');
+    $creator = $creatorUser->creatorProfile()->create([
+        'display_name' => 'Maya Creates',
+        'stripe_connect_status' => 'pending',
+        'total_earned' => 0,
+        'pending_earnings' => 0,
+    ]);
+
+    foreach (['won', 'not_selected'] as $status) {
+        $campaign = $brand->campaigns()->create([
+            'type' => 'contest',
+            'title' => "Campaign {$status}",
+            'brief' => 'Create a short product demo.',
+            'status' => 'completed',
+            'platform_fee_pct' => 15,
+        ]);
+
+        $creator->entries()->create([
+            'campaign_id' => $campaign->id,
+            'type' => 'contest',
+            'status' => $status,
+            'tags' => [],
+        ]);
+    }
+
+    $this->actingAs(makeAdmin())
+        ->get(route('admin.users.show', $creatorUser))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('creator.stats.total_entries', 2)
+            ->where('creator.stats.approved_entries', 1)
+        );
 });

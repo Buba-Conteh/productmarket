@@ -1,4 +1,11 @@
-import { Building2, ExternalLink, Globe, Megaphone, Package, Wallet } from 'lucide-react';
+import {
+    Building2,
+    ExternalLink,
+    Globe,
+    Megaphone,
+    Package,
+    Wallet,
+} from 'lucide-react';
 import { CopyableCode } from '@/components/admin/copyable-code';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -66,9 +73,11 @@ function campaignStatusVariant(
     if (status === 'active') {
         return 'default';
     }
+
     if (status === 'cancelled') {
         return 'destructive';
     }
+
     if (status === 'completed') {
         return 'secondary';
     }
@@ -108,7 +117,7 @@ export function UserBrandSection({ brand }: { brand: AdminBrandDetail }) {
                             {formatUsd(brand.stats.escrow_held)}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            Total funded into escrow
+                            Not yet released or refunded
                         </p>
                     </CardContent>
                 </Card>
@@ -164,7 +173,9 @@ export function UserBrandSection({ brand }: { brand: AdminBrandDetail }) {
                                 <CardTitle className="flex items-center gap-2 text-base">
                                     {brand.company_name ?? 'Unnamed Brand'}
                                     {brand.is_agency && (
-                                        <Badge variant="secondary">Agency</Badge>
+                                        <Badge variant="secondary">
+                                            Agency
+                                        </Badge>
                                     )}
                                 </CardTitle>
                                 <CardDescription>
@@ -237,7 +248,9 @@ export function UserBrandSection({ brand }: { brand: AdminBrandDetail }) {
                                 Brand Stripe Customer ID
                             </dt>
                             <dd className="mt-1">
-                                <CopyableCode value={brand.stripe_customer_id} />
+                                <CopyableCode
+                                    value={brand.stripe_customer_id}
+                                />
                             </dd>
                         </div>
                     </dl>
