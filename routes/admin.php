@@ -26,6 +26,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])->prefix('admin')->name('ad
     Route::prefix('payouts')->name('payouts.')->group(function () {
         Route::get('/', [AdminPayoutController::class, 'index'])->name('index');
         Route::post('{payout}/retry', [AdminPayoutController::class, 'retry'])->name('retry');
+        Route::post('{payout}/send-code', [AdminPayoutController::class, 'sendCode'])->name('send-code');
         Route::post('{payout}/send', [AdminPayoutController::class, 'send'])->name('send');
     });
 
