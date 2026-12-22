@@ -1,7 +1,7 @@
 # Admin — Send a payout manually
 
 **Status:** 🟡 Implemented — awaiting staging verification
-**Branch:** `feature/admin-send-payout`, then `feature/payout-send-code` (emailed code)
+**Branch:** `feature/admin-send-payout`, then `feature/payout-send-code` (emailed code), then `fix/payout-security-gaps`
 **Related roadmap items:** 6.7 Payout retry logic, 6.10 Minimum payout threshold
 
 ## Overview
@@ -35,11 +35,17 @@ below the minimum payout or its queued job never ran.
 - 5 wrong guesses kill a code; 5 codes per 10 minutes per admin.
 - The email is sent in the request, not queued, and names the amount and creator.
 - A code is used up even if Stripe then refuses the payout; trying again needs a new one.
-- **Retry** (failed payouts) and automatic payouts don't ask for a code.
+- **Retry** on a failed payout asks for a code in the same way. Automatic payouts don't.
+- **Admin email changes need the current password** (`ProfileUpdateRequest`), so a
+  hijacked admin session can't redirect the codes. Other users aren't asked, because
+  Google, TikTok and phone signups have a random password they never saw. An admin
+  who signed up that way sets one with "Forgot password" first.
 
 It only sends payouts that already exist. It can't create a payment for an
 arbitrary amount.
 
 ## Tests
 
-`tests/Feature/Payout/CreatorPayoutAccountTest.php` → "admin sends a pending payout".
+`tests/Feature/Payout/CreatorPayoutAccountTest.php` → "admin sends a
+pending payout" and "admin retries a failed payout"; `tests/Feature/Settings/ProfileUpdateTest.php`
+for the email change.

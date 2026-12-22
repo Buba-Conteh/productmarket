@@ -1,5 +1,5 @@
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
-import { Send } from 'lucide-react';
+import { RotateCw, Send } from 'lucide-react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -19,19 +19,49 @@ import {
     InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { useSendPayout } from '@/hooks/use-send-payout';
+import type { PayoutAction } from '@/hooks/use-send-payout';
 import { formatUsd } from '@/lib/format';
 
 const CODE_LENGTH = 6;
 
+const COPY = {
+    send: {
+        icon: Send,
+        trigger: 'Send now',
+        title: 'Send',
+        description:
+            "The money goes to their Stripe account right away, even if their balance is below the minimum payout. You can't undo this here.",
+        submit: 'Send payout',
+        busy: 'Sending…',
+    },
+    retry: {
+        icon: RotateCw,
+        trigger: 'Retry',
+        title: 'Retry sending',
+        description:
+            "The payout is queued again and goes to their Stripe account. If that account isn't active, it waits until it is. You can't undo this here.",
+        submit: 'Retry payout',
+        busy: 'Retrying…',
+    },
+};
+
 type Props = {
+    action: PayoutAction;
     payoutId: string;
     creatorName: string;
     amount: string;
 };
 
-/** Sends a pending payout once the admin enters the code emailed to them. */
-export function SendPayoutDialog({ payoutId, creatorName, amount }: Props) {
-    const payout = useSendPayout(payoutId);
+/** Sends a pending payout, or retries a failed one, once the admin enters the code emailed to them. */
+export function SendPayoutDialog({
+    action,
+    payoutId,
+    creatorName,
+    amount,
+}: Props) {
+    const payout = useSendPayout(payoutId, action);
+    const copy = COPY[action];
+    const Icon = copy.icon;
     const busy = payout.requesting || payout.sending;
 
     const handleSubmit = (event: FormEvent) => {
@@ -42,21 +72,23 @@ export function SendPayoutDialog({ payoutId, creatorName, amount }: Props) {
     return (
         <Dialog open={payout.open} onOpenChange={payout.changeOpen}>
             <DialogTrigger asChild>
-                <Button size="sm" className="gap-1.5">
-                    <Send className="size-3.5" />
-                    Send now
+                <Button
+                    size="sm"
+                    variant={action === 'send' ? 'default' : 'outline'}
+                    className="gap-1.5"
+                >
+                    <Icon className="size-3.5" />
+                    {copy.trigger}
                 </Button>
             </DialogTrigger>
             <DialogContent>
                 <form onSubmit={handleSubmit} className="space-y-5">
                     <DialogHeader>
                         <DialogTitle>
-                            Send {formatUsd(amount)} to {creatorName}?
+                            {copy.title} {formatUsd(amount)} to {creatorName}?
                         </DialogTitle>
                         <DialogDescription>
-                            The money goes to their Stripe account right away,
-                            even if their balance is below the minimum payout.
-                            You can't undo this here.
+                            {copy.description}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -113,7 +145,7 @@ export function SendPayoutDialog({ payoutId, creatorName, amount }: Props) {
                             type="submit"
                             disabled={busy || payout.code.length < CODE_LENGTH}
                         >
-                            {payout.sending ? 'Sending…' : 'Send payout'}
+                            {payout.sending ? copy.busy : copy.submit}
                         </Button>
                     </DialogFooter>
                 </form>

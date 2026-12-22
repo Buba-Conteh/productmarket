@@ -9,6 +9,7 @@ use App\Models\Payout;
 use App\Models\PlatformSetting;
 use App\Notifications\PayoutFailureAlert;
 use App\Notifications\PayoutProcessed;
+use App\Notifications\PayoutSendCodeIssued;
 use App\Services\PayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -248,9 +249,13 @@ it('retries a failed transfer once, then marks it failed, alerts admins and lets
     expect(array_map(FakeStripe::idempotencyKey(...), $attempts))
         ->toBe(["payout_transfer_{$payout->id}_1", "payout_transfer_{$payout->id}_2"]);
 
-    // An admin retries it from the payouts screen.
+    // An admin retries it from the payouts screen, with the code emailed to them.
     $this->actingAs($admin)
-        ->post(route('admin.payouts.retry', $payout))
+        ->post(route('admin.payouts.send-code', $payout))
+        ->assertSessionHasNoErrors();
+    $code = Notification::sent($admin, PayoutSendCodeIssued::class)->sole()->code;
+    $this->actingAs($admin)
+        ->post(route('admin.payouts.retry', $payout), ['code' => $code])
         ->assertSessionHas('success', 'Payout queued for transfer.');
 
     $payout->refresh();
@@ -263,7 +268,7 @@ it('retries a failed transfer once, then marks it failed, alerts admins and lets
 
     // Only failed payouts can be retried.
     $this->actingAs($admin)
-        ->post(route('admin.payouts.retry', $payout))
+        ->post(route('admin.payouts.retry', $payout), ['code' => $code])
         ->assertSessionHas('error', 'Only failed payouts can be retried.');
     $this->actingAs($brand)->post(route('admin.payouts.retry', $payout))->assertForbidden();
     expect(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(3);

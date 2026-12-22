@@ -233,24 +233,6 @@ it('rejects a Connect webhook with a bad signature', function () {
     ], '{}')->assertStatus(400);
 });
 
-it('lets an admin retry a failed payout', function () {
-    Queue::fake();
-
-    $admin = User::factory()->create(['email_verified_at' => now()]);
-    $admin->assignRole('admin');
-
-    $creator = payoutCreator(['stripe_connect_id' => 'acct_1', 'stripe_connect_status' => 'active']);
-    $payout = payoutFor($creator, ['status' => 'failed', 'retry_count' => 2, 'failure_reason' => 'Insufficient funds']);
-
-    $this->actingAs($admin)
-        ->post("/admin/payouts/{$payout->id}/retry")
-        ->assertRedirect();
-
-    expect($payout->fresh()->status)->toBe('pending')
-        ->and((float) $creator->fresh()->pending_earnings)->toBe(85.0);
-    Queue::assertPushed(ProcessPayoutJob::class, 1);
-});
-
 function payoutAdmin(): User
 {
     $admin = User::factory()->create(['email_verified_at' => now()]);
@@ -434,5 +416,48 @@ describe('admin sends a pending payout', function () {
             ->assertSessionHasErrors('code');
 
         Notification::assertSentToTimes($this->admin, PayoutSendCodeIssued::class, 5);
+    });
+});
+
+describe('admin retries a failed payout', function () {
+    beforeEach(function () {
+        Queue::fake();
+        Notification::fake();
+        $this->admin = payoutAdmin();
+        $this->creator = payoutCreator(['stripe_connect_id' => 'acct_1', 'stripe_connect_status' => 'active']);
+        $this->payout = payoutFor($this->creator, ['status' => 'failed', 'retry_count' => 2, 'failure_reason' => 'Insufficient funds']);
+    });
+
+    it('queues it again once the emailed code is entered', function () {
+        $code = requestPayoutCode($this->admin, $this->payout);
+
+        $this->post("/admin/payouts/{$this->payout->id}/retry", ['code' => $code])
+            ->assertSessionHas('success');
+
+        expect($this->payout->fresh()->status)->toBe('pending')
+            ->and((float) $this->creator->fresh()->pending_earnings)->toBe(85.0);
+        Queue::assertPushed(ProcessPayoutJob::class, 1);
+    });
+
+    it('does nothing without the right code', function () {
+        $wrong = wrongPayoutCode(requestPayoutCode($this->admin, $this->payout));
+
+        foreach ([[], ['code' => $wrong]] as $data) {
+            $this->post("/admin/payouts/{$this->payout->id}/retry", $data)
+                ->assertSessionHasErrors('code');
+        }
+
+        expect($this->payout->fresh()->status)->toBe('failed');
+        Queue::assertNothingPushed();
+    });
+
+    it('still works when the creator has no active payout account', function () {
+        $this->creator->update(['stripe_connect_status' => 'restricted']);
+        $code = requestPayoutCode($this->admin, $this->payout);
+
+        $this->post("/admin/payouts/{$this->payout->id}/retry", ['code' => $code])
+            ->assertSessionHas('success');
+
+        expect($this->payout->fresh()->failure_reason)->toBe(Payout::AWAITING_ACCOUNT_REASON);
     });
 });
