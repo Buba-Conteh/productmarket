@@ -4,6 +4,7 @@ import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { AvatarUploader } from '@/components/settings/avatar-uploader';
+import { EmailField } from '@/components/settings/email-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,11 +14,13 @@ import { send } from '@/routes/verification';
 export default function Profile({
     mustVerifyEmail,
     status,
+    emailNeedsPassword,
     avatarUrl,
     avatarFromPlatform,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
+    emailNeedsPassword: boolean;
     avatarUrl: string | null;
     avatarFromPlatform: boolean;
 }) {
@@ -70,25 +73,11 @@ export default function Profile({
                                 />
                             </div>
 
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
-
-                                <Input
-                                    id="email"
-                                    type="email"
-                                    className="mt-1 block w-full"
-                                    defaultValue={auth.user.email}
-                                    name="email"
-                                    required
-                                    autoComplete="username"
-                                    placeholder="Email address"
-                                />
-
-                                <InputError
-                                    className="mt-2"
-                                    message={errors.email}
-                                />
-                            </div>
+                            <EmailField
+                                currentEmail={auth.user.email}
+                                requiresPassword={emailNeedsPassword}
+                                errors={errors}
+                            />
 
                             {mustVerifyEmail &&
                                 auth.user.email_verified_at === null && (

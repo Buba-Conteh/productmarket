@@ -25,6 +25,7 @@ class ProfileController extends Controller
         return Inertia::render('settings/profile', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            'emailNeedsPassword' => $user->hasRole('admin'),
             'avatarUrl' => $user->avatar_url,
             // Distinguishes a platform picture from an upload, so the uploader
             // can explain where the photo came from and hide "Remove" for one
@@ -38,7 +39,7 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $request->user()->fill($request->safe()->only(['name', 'email']));
 
         if ($request->user()->isDirty('email')) {
             $request->user()->email_verified_at = null;

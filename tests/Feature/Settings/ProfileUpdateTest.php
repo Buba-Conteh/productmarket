@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -84,4 +86,48 @@ test('correct password must be provided to delete account', function () {
         ->assertRedirect(route('profile.edit'));
 
     expect($user->fresh())->not->toBeNull();
+});
+
+test('an admin must enter their password to change their email', function (array $data) {
+    $this->seed(RoleSeeder::class);
+    $admin = User::factory()->create(['email' => 'admin@example.com']);
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)
+        ->patch(route('profile.update'), ['name' => 'Admin', 'email' => 'new@example.com', ...$data])
+        ->assertSessionHasErrors('current_password');
+
+    expect($admin->refresh()->email)->toBe('admin@example.com');
+})->with([
+    'missing' => [[]],
+    'wrong' => [['current_password' => 'wrong-password']],
+]);
+
+test('an admin can change their email with their password', function () {
+    $this->seed(RoleSeeder::class);
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)
+        ->patch(route('profile.update'), [
+            'name' => 'Admin',
+            'email' => 'new@example.com',
+            'current_password' => 'password',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($admin->refresh()->email)->toBe('new@example.com')
+        ->and($admin->email_verified_at)->toBeNull();
+});
+
+test('an admin can change their name without their password', function () {
+    $this->seed(RoleSeeder::class);
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin)
+        ->patch(route('profile.update'), ['name' => 'New Name', 'email' => $admin->email])
+        ->assertSessionHasNoErrors();
+
+    expect($admin->refresh()->name)->toBe('New Name');
 });

@@ -1,12 +1,16 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
-import { send, sendCode } from '@/routes/admin/payouts';
+import { retry, send, sendCode } from '@/routes/admin/payouts';
+
+export type PayoutAction = 'send' | 'retry';
+
+const ROUTES = { send, retry };
 
 /**
  * Confirms a manual payout with an emailed code: opening the dialog emails the
- * code, and submitting it sends the payout.
+ * code, and submitting it sends the payout (or retries a failed one).
  */
-export function useSendPayout(payoutId: string) {
+export function useSendPayout(payoutId: string, action: PayoutAction) {
     const [open, setOpen] = useState(false);
     const [code, setCode] = useState('');
     const [error, setError] = useState<string>();
@@ -49,7 +53,7 @@ export function useSendPayout(payoutId: string) {
         setError(undefined);
         setSending(true);
         router.post(
-            send.url(payoutId),
+            ROUTES[action].url(payoutId),
             { code },
             {
                 preserveScroll: true,

@@ -1,13 +1,15 @@
 # Current Feature — Emailed Code for Manual Payouts
 
 **Status:** 🟡 On `staging`, awaiting verification (see context/features/admin-send-payout.md)
-**Branch:** `feature/payout-send-code` (from `staging`)
+**Branch:** `feature/payout-send-code`, then `fix/payout-security-gaps` (from `staging`)
 
 ## Goals
 
 1. Clicking **Send now** on `/admin/payouts` emails the admin a 6-digit code.
 2. The payout is only sent once the admin enters that code.
 3. A code works once, expires, and is tied to one admin and one payout.
+4. **Retry** on a failed payout needs a code too.
+5. An admin must enter their password to change their email.
 
 ## Progress
 
