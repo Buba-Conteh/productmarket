@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payout;
+use App\Services\PayoutSendCodeService;
 use App\Services\PayoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -52,6 +54,7 @@ final class AdminPayoutController extends Controller
                 'retry_count' => $payout->retry_count,
                 'created_at' => $payout->created_at->toISOString(),
                 'can_retry' => $payout->status === 'failed',
+                'can_send' => $payout->status === 'pending' && (bool) $payout->creator?->canReceivePayouts(),
             ]);
 
         return Inertia::render('admin/payouts/index', [
@@ -68,11 +71,27 @@ final class AdminPayoutController extends Controller
         ]);
     }
 
-    public function retry(Payout $payout, PayoutService $payoutService): RedirectResponse
-    {
+    /** Queue a failed payout again, once the admin has entered their emailed code. */
+    public function retry(
+        Request $request,
+        Payout $payout,
+        PayoutService $payoutService,
+        PayoutSendCodeService $codes,
+    ): RedirectResponse {
+        $code = $this->validatedCode($request);
+
         if ($payout->status !== 'failed') {
             return back()->with('error', 'Only failed payouts can be retried.');
         }
+
+        if (! $codes->verify($request->user(), $payout, $code)) {
+            return $this->wrongCode();
+        }
+
+        Log::info('Admin retried a payout', [
+            'payout_id' => $payout->id,
+            'admin_id' => $request->user()->id,
+        ]);
 
         $payoutService->retry($payout);
 
@@ -81,5 +100,76 @@ final class AdminPayoutController extends Controller
             : 'Payout restored. It will be sent once the creator connects a payout account.';
 
         return back()->with('success', $message);
+    }
+
+    /** Email the admin a one-time code that confirms sending or retrying this payout. */
+    public function sendCode(Request $request, Payout $payout, PayoutSendCodeService $codes): RedirectResponse
+    {
+        // A failed payout can be retried whatever the state of the payout account.
+        if ($payout->status !== 'failed' && $reason = $this->cannotSendReason($payout)) {
+            return back()->withErrors(['code' => $reason]);
+        }
+
+        $codes->send($request->user(), $payout);
+
+        return back();
+    }
+
+    /**
+     * Send a pending payout now, even below the minimum payout, once the admin
+     * has entered their emailed code. Runs in the request rather than the queue
+     * so the admin sees what Stripe answered.
+     */
+    public function send(
+        Request $request,
+        Payout $payout,
+        PayoutService $payoutService,
+        PayoutSendCodeService $codes,
+    ): RedirectResponse {
+        $code = $this->validatedCode($request);
+
+        if ($reason = $this->cannotSendReason($payout)) {
+            return back()->with('error', $reason);
+        }
+
+        if (! $codes->verify($request->user(), $payout, $code)) {
+            return $this->wrongCode();
+        }
+
+        Log::info('Admin sent a payout manually', [
+            'payout_id' => $payout->id,
+            'admin_id' => $request->user()->id,
+        ]);
+
+        $payoutService->executeTransfer($payout, ignoreMinimum: true);
+        $payout->refresh();
+
+        return match ($payout->status) {
+            'paid' => back()->with('success', 'Payout sent to the creator.'),
+            'processing' => back()->with('error', 'This payout is already being sent.'),
+            'failed' => back()->with('error', "Stripe refused the payout: {$payout->failure_reason}"),
+            default => back()->with('error', "Stripe refused the payout: {$payout->failure_reason} It will be tried again automatically in 15 minutes."),
+        };
+    }
+
+    private function validatedCode(Request $request): string
+    {
+        return $request->validate([
+            'code' => ['required', 'string', 'digits:'.PayoutSendCodeService::LENGTH],
+        ])['code'];
+    }
+
+    private function wrongCode(): RedirectResponse
+    {
+        return back()->withErrors(['code' => 'That code is wrong or has expired.']);
+    }
+
+    private function cannotSendReason(Payout $payout): ?string
+    {
+        return match (true) {
+            $payout->status !== 'pending' => 'Only pending payouts can be sent.',
+            ! $payout->creator->canReceivePayouts() => 'This creator has no active payout account yet.',
+            default => null,
+        };
     }
 }

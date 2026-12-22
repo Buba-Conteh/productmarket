@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { RotateCw, Wallet } from 'lucide-react';
-import { useState } from 'react';
+import { Wallet } from 'lucide-react';
+import { SendPayoutDialog } from '@/components/admin/send-payout-dialog';
 import { StatCard } from '@/components/dashboard/stat-card';
 import Heading from '@/components/heading';
 import { FlashAlert } from '@/components/shared/flash-alert';
@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/table';
 import AdminLayout from '@/layouts/admin-layout';
 import { formatUsd } from '@/lib/format';
-import { index as payoutsIndex, retry } from '@/routes/admin/payouts';
+import { index as payoutsIndex } from '@/routes/admin/payouts';
 
 type Filter =
     | 'attention'
@@ -39,6 +39,7 @@ type AdminPayout = {
     retry_count: number;
     created_at: string;
     can_retry: boolean;
+    can_send: boolean;
 };
 
 type Paginator = {
@@ -108,33 +109,6 @@ function FilterTabs({ active }: { active: Filter }) {
     );
 }
 
-function RetryButton({ payoutId }: { payoutId: string }) {
-    const [loading, setLoading] = useState(false);
-
-    return (
-        <Button
-            size="sm"
-            variant="outline"
-            className="gap-1.5"
-            disabled={loading}
-            onClick={() => {
-                setLoading(true);
-                router.post(
-                    retry.url(payoutId),
-                    {},
-                    {
-                        preserveScroll: true,
-                        onFinish: () => setLoading(false),
-                    },
-                );
-            }}
-        >
-            <RotateCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Retry
-        </Button>
-    );
-}
-
 function PayoutRow({ payout }: { payout: AdminPayout }) {
     return (
         <TableRow>
@@ -169,7 +143,14 @@ function PayoutRow({ payout }: { payout: AdminPayout }) {
                 {new Date(payout.created_at).toLocaleDateString()}
             </TableCell>
             <TableCell className="text-right">
-                {payout.can_retry && <RetryButton payoutId={payout.id} />}
+                {(payout.can_retry || payout.can_send) && (
+                    <SendPayoutDialog
+                        action={payout.can_retry ? 'retry' : 'send'}
+                        payoutId={payout.id}
+                        creatorName={payout.creator_name}
+                        amount={payout.net_amount}
+                    />
+                )}
             </TableCell>
         </TableRow>
     );

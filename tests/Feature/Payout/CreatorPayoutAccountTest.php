@@ -9,14 +9,18 @@ use App\Models\CreatorProfile;
 use App\Models\Entry;
 use App\Models\Industry;
 use App\Models\Payout;
+use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Notifications\PayoutSendCodeIssued;
 use App\Services\CreatorWalletService;
 use App\Services\PayoutService;
 use App\Services\StripeConnectService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Stripe\Account;
+use Tests\Support\FakeStripe;
 
 uses(RefreshDatabase::class);
 
@@ -229,20 +233,231 @@ it('rejects a Connect webhook with a bad signature', function () {
     ], '{}')->assertStatus(400);
 });
 
-it('lets an admin retry a failed payout', function () {
-    Queue::fake();
-
+function payoutAdmin(): User
+{
     $admin = User::factory()->create(['email_verified_at' => now()]);
     $admin->assignRole('admin');
 
-    $creator = payoutCreator(['stripe_connect_id' => 'acct_1', 'stripe_connect_status' => 'active']);
-    $payout = payoutFor($creator, ['status' => 'failed', 'retry_count' => 2, 'failure_reason' => 'Insufficient funds']);
+    return $admin;
+}
 
-    $this->actingAs($admin)
-        ->post("/admin/payouts/{$payout->id}/retry")
-        ->assertRedirect();
+/** Ask for a code as the admin and return the one that was emailed. */
+function requestPayoutCode(User $admin, Payout $payout): string
+{
+    test()->actingAs($admin)
+        ->post("/admin/payouts/{$payout->id}/send-code")
+        ->assertSessionHasNoErrors();
 
-    expect($payout->fresh()->status)->toBe('pending')
-        ->and((float) $creator->fresh()->pending_earnings)->toBe(85.0);
-    Queue::assertPushed(ProcessPayoutJob::class, 1);
+    return Notification::sent($admin, PayoutSendCodeIssued::class)->last()->code;
+}
+
+function wrongPayoutCode(string $code): string
+{
+    return $code === '000000' ? '111111' : '000000';
+}
+
+describe('admin sends a pending payout', function () {
+    beforeEach(function () {
+        Queue::fake();
+        Notification::fake();
+        $this->stripe = FakeStripe::install();
+        $this->creator = payoutCreator([
+            'stripe_connect_id' => 'acct_1',
+            'stripe_connect_status' => 'active',
+            'pending_earnings' => 85,
+        ]);
+        $this->admin = payoutAdmin();
+    });
+
+    afterEach(fn () => FakeStripe::uninstall());
+
+    it('transfers it at once, even below the minimum payout', function () {
+        PlatformSetting::current()->update(['min_creator_payout' => 500]);
+        $payout = payoutFor($this->creator);
+        $code = requestPayoutCode($this->admin, $payout);
+
+        expect($this->stripe->calls)->toBeEmpty();
+
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHas('success');
+
+        $transfers = $this->stripe->callsTo('/v1/transfers', 'POST');
+
+        expect($payout->fresh()->status)->toBe('paid')
+            ->and($transfers)->toHaveCount(1)
+            ->and($transfers[0]['params']['amount'])->toBe(8500)
+            ->and($transfers[0]['params']['destination'])->toBe('acct_1')
+            ->and((float) $this->creator->fresh()->pending_earnings)->toBe(0.0);
+    });
+
+    it('never pays the same payout twice', function () {
+        $payout = payoutFor($this->creator);
+        $code = requestPayoutCode($this->admin, $payout);
+
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code]);
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHas('error');
+
+        expect($this->stripe->callsTo('/v1/transfers', 'POST'))->toHaveCount(1);
+    });
+
+    it('shows why Stripe refused it, keeps the automatic retry and uses up the code', function () {
+        $this->stripe->replyOnce('/v1/transfers', ['error' => [
+            'type' => 'invalid_request_error',
+            'message' => 'Insufficient funds.',
+        ]], 400);
+        $payout = payoutFor($this->creator);
+        $code = requestPayoutCode($this->admin, $payout);
+
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'Insufficient funds.'));
+
+        expect($payout->fresh()->status)->toBe('pending');
+        Queue::assertPushed(ProcessPayoutJob::class, 1);
+
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHasErrors('code');
+
+        expect($this->stripe->callsTo('/v1/transfers', 'POST'))->toHaveCount(1);
+    });
+
+    it('does nothing when the creator has no active payout account', function () {
+        $this->creator->update(['stripe_connect_status' => 'restricted']);
+        $payout = payoutFor($this->creator);
+
+        $this->actingAs($this->admin)
+            ->post("/admin/payouts/{$payout->id}/send-code")
+            ->assertSessionHasErrors('code');
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => '123456'])
+            ->assertSessionHas('error');
+
+        Notification::assertNothingSent();
+        expect($payout->fresh()->status)->toBe('pending')
+            ->and($this->stripe->calls)->toBeEmpty();
+    });
+
+    it('is only for admins', function () {
+        $payout = payoutFor($this->creator);
+
+        foreach (['send-code', 'send'] as $action) {
+            $this->actingAs($this->creator->user)
+                ->post("/admin/payouts/{$payout->id}/{$action}", ['code' => '123456'])
+                ->assertForbidden();
+        }
+
+        Notification::assertNothingSent();
+        expect($payout->fresh()->status)->toBe('pending');
+    });
+
+    it('sends nothing without the right code', function () {
+        $payout = payoutFor($this->creator);
+        $wrong = wrongPayoutCode(requestPayoutCode($this->admin, $payout));
+
+        foreach ([[], ['code' => $wrong]] as $data) {
+            $this->post("/admin/payouts/{$payout->id}/send", $data)
+                ->assertSessionHasErrors('code');
+        }
+
+        expect($payout->fresh()->status)->toBe('pending')
+            ->and($this->stripe->calls)->toBeEmpty();
+    });
+
+    it('rejects a code issued for another payout or another admin', function () {
+        $payout = payoutFor($this->creator);
+        $other = Payout::create([
+            ...$payout->only(['creator_profile_id', 'campaign_id', 'gross_amount', 'platform_fee', 'net_amount', 'status', 'retry_count']),
+            'payout_type' => 'referral_bonus',
+        ]);
+        $code = requestPayoutCode($this->admin, $payout);
+
+        $this->post("/admin/payouts/{$other->id}/send", ['code' => $code])
+            ->assertSessionHasErrors('code');
+        $this->actingAs(payoutAdmin())
+            ->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHasErrors('code');
+
+        expect($this->stripe->calls)->toBeEmpty();
+    });
+
+    it('rejects an expired code', function () {
+        $payout = payoutFor($this->creator);
+        $code = requestPayoutCode($this->admin, $payout);
+
+        $this->travel(11)->minutes();
+
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHasErrors('code');
+
+        expect($this->stripe->calls)->toBeEmpty();
+    });
+
+    it('stops accepting a code after five wrong guesses', function () {
+        $payout = payoutFor($this->creator);
+        $code = requestPayoutCode($this->admin, $payout);
+
+        foreach (range(1, 5) as $ignored) {
+            $this->post("/admin/payouts/{$payout->id}/send", ['code' => wrongPayoutCode($code)]);
+        }
+
+        $this->post("/admin/payouts/{$payout->id}/send", ['code' => $code])
+            ->assertSessionHasErrors('code');
+
+        expect($this->stripe->calls)->toBeEmpty();
+    });
+
+    it('limits how many codes an admin can request', function () {
+        $payout = payoutFor($this->creator);
+
+        foreach (range(1, 5) as $ignored) {
+            requestPayoutCode($this->admin, $payout);
+        }
+
+        $this->post("/admin/payouts/{$payout->id}/send-code")
+            ->assertSessionHasErrors('code');
+
+        Notification::assertSentToTimes($this->admin, PayoutSendCodeIssued::class, 5);
+    });
+});
+
+describe('admin retries a failed payout', function () {
+    beforeEach(function () {
+        Queue::fake();
+        Notification::fake();
+        $this->admin = payoutAdmin();
+        $this->creator = payoutCreator(['stripe_connect_id' => 'acct_1', 'stripe_connect_status' => 'active']);
+        $this->payout = payoutFor($this->creator, ['status' => 'failed', 'retry_count' => 2, 'failure_reason' => 'Insufficient funds']);
+    });
+
+    it('queues it again once the emailed code is entered', function () {
+        $code = requestPayoutCode($this->admin, $this->payout);
+
+        $this->post("/admin/payouts/{$this->payout->id}/retry", ['code' => $code])
+            ->assertSessionHas('success');
+
+        expect($this->payout->fresh()->status)->toBe('pending')
+            ->and((float) $this->creator->fresh()->pending_earnings)->toBe(85.0);
+        Queue::assertPushed(ProcessPayoutJob::class, 1);
+    });
+
+    it('does nothing without the right code', function () {
+        $wrong = wrongPayoutCode(requestPayoutCode($this->admin, $this->payout));
+
+        foreach ([[], ['code' => $wrong]] as $data) {
+            $this->post("/admin/payouts/{$this->payout->id}/retry", $data)
+                ->assertSessionHasErrors('code');
+        }
+
+        expect($this->payout->fresh()->status)->toBe('failed');
+        Queue::assertNothingPushed();
+    });
+
+    it('still works when the creator has no active payout account', function () {
+        $this->creator->update(['stripe_connect_status' => 'restricted']);
+        $code = requestPayoutCode($this->admin, $this->payout);
+
+        $this->post("/admin/payouts/{$this->payout->id}/retry", ['code' => $code])
+            ->assertSessionHas('success');
+
+        expect($this->payout->fresh()->failure_reason)->toBe(Payout::AWAITING_ACCOUNT_REASON);
+    });
 });
