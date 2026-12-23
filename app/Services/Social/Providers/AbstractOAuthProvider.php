@@ -265,10 +265,16 @@ abstract class AbstractOAuthProvider implements PlatformProvider
 
         $expiresIn = isset($payload['expires_in']) ? (int) $payload['expires_in'] : null;
 
+        // Providers report granted scopes comma- (TikTok) or space-separated.
+        $scopes = isset($payload['scope']) && is_string($payload['scope']) && trim($payload['scope']) !== ''
+            ? array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', $payload['scope']) ?: [])))
+            : null;
+
         return new TokenSet(
             accessToken: $accessToken,
             refreshToken: isset($payload['refresh_token']) ? (string) $payload['refresh_token'] : null,
             expiresAt: $expiresIn ? CarbonImmutable::now()->addSeconds($expiresIn) : null,
+            scopes: $scopes,
         );
     }
 }

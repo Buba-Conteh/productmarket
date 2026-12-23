@@ -73,6 +73,26 @@ Extracted from `pages/entries/creator/show.tsx` into components/hooks:
 ownership, required privacy level, creator-offered options only, music consent,
 branded + private, over-length video, and a fully valid post.
 
+## Fix — "Could not load your TikTok posting settings" (2026-12-23)
+
+On staging (real API, `TIKTOK_STUB_POSTING=false`) the post form failed with the
+generic creator-info error.
+
+- `creator_info/query` is now sent with a `{}` JSON object body and
+  `Content-Type: application/json; charset=UTF-8`, as TikTok documents. Laravel's
+  bare `post()` sent an empty JSON array (`[]`).
+- TikTok error codes are mapped: `access_token_invalid`, `scope_not_authorized`,
+  `scope_permission_missed` and HTTP 401 tell the creator to reconnect TikTok and
+  approve video posting. Network failures return "Could not reach TikTok". The log
+  entry now includes the HTTP status.
+- On connect, `social_accounts.scopes` stores the scopes TikTok reports as
+  granted (`scope` in the token response) instead of copying the requested scopes
+  from config, so the "Re-connect your TikTok account" precondition works when a
+  creator unticks posting. Falls back to config when the response has no `scope`
+  field. Existing accounts are unchanged until they reconnect.
+- Tests: `TikTokPublishUxTest` (request body/header, reconnect message) and
+  `TokenExchangeTest` (granted-scope parsing).
+
 ## Verification still needed
 
 - [ ] Real TikTok sandbox account: confirm `creator_info/query` response and that
