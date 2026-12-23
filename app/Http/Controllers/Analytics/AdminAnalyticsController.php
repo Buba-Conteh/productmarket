@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Campaign;
 use App\Models\EscrowTransaction;
 use App\Models\User;
+use App\Services\PlatformEarningsService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -19,18 +21,23 @@ final class AdminAnalyticsController extends Controller
     {
         abort_unless($request->user()->hasRole('admin'), 403);
 
+        $paidMonthExpr = PlatformEarningsService::yearMonthExpression('paid_at');
+        $createdMonthExpr = PlatformEarningsService::yearMonthExpression('created_at');
+
         // GMV + commission revenue by month — last 6 months
-        // Referral bonuses are platform-funded, not marketplace volume.
+        // Referral bonuses (platform-funded) and product reimbursements
+        // (zero-fee purchase repayments) are not marketplace volume.
         $gmvByMonth = DB::table('payouts')
             ->where('status', 'paid')
-            ->where('payout_type', '!=', 'referral_bonus')
+            ->whereNotIn('payout_type', ['referral_bonus', 'product_reimbursement'])
+            ->whereNotNull('paid_at')
             ->where('paid_at', '>=', now()->subMonths(6))
-            ->selectRaw("DATE_TRUNC('month', paid_at) as month, SUM(gross_amount) as gmv, SUM(platform_fee) as revenue")
-            ->groupByRaw("DATE_TRUNC('month', paid_at)")
+            ->selectRaw("{$paidMonthExpr} as month, SUM(gross_amount) as gmv, SUM(platform_fee) as revenue")
+            ->groupByRaw($paidMonthExpr)
             ->orderBy('month')
             ->get()
             ->map(fn ($r) => [
-                'month' => date('M Y', strtotime($r->month)),
+                'month' => $this->formatYearMonth((string) $r->month),
                 'gmv' => round((float) $r->gmv, 2),
                 'revenue' => round((float) $r->revenue, 2),
             ]);
@@ -67,12 +74,12 @@ final class AdminAnalyticsController extends Controller
         // User acquisition — new users per month (last 6 months)
         $userGrowth = DB::table('users')
             ->where('created_at', '>=', now()->subMonths(6))
-            ->selectRaw("DATE_TRUNC('month', created_at) as month, COUNT(*) as count")
-            ->groupByRaw("DATE_TRUNC('month', created_at)")
+            ->selectRaw("{$createdMonthExpr} as month, COUNT(*) as count")
+            ->groupByRaw($createdMonthExpr)
             ->orderBy('month')
             ->get()
             ->map(fn ($r) => [
-                'month' => date('M Y', strtotime($r->month)),
+                'month' => $this->formatYearMonth((string) $r->month),
                 'users' => (int) $r->count,
             ]);
 
@@ -105,12 +112,12 @@ final class AdminAnalyticsController extends Controller
         // New subscriptions by month (last 6 months)
         $subscriptionGrowth = DB::table('subscription_statuses')
             ->where('created_at', '>=', now()->subMonths(6))
-            ->selectRaw("DATE_TRUNC('month', created_at) as month, COUNT(*) as count")
-            ->groupByRaw("DATE_TRUNC('month', created_at)")
+            ->selectRaw("{$createdMonthExpr} as month, COUNT(*) as count")
+            ->groupByRaw($createdMonthExpr)
             ->orderBy('month')
             ->get()
             ->map(fn ($r) => [
-                'month' => date('M Y', strtotime($r->month)),
+                'month' => $this->formatYearMonth((string) $r->month),
                 'subscriptions' => (int) $r->count,
             ]);
 
@@ -127,6 +134,10 @@ final class AdminAnalyticsController extends Controller
             ->whereNotIn('payout_type', ['referral_bonus', 'product_reimbursement'])
             ->sum('gross_amount');
         $totalRevenue = DB::table('payouts')->where('status', 'paid')->sum('platform_fee');
+        $commissionOwed = DB::table('payouts')
+            ->whereIn('status', ['pending', 'processing', 'failed'])
+            ->where('platform_fee', '>', 0)
+            ->sum('platform_fee');
         $takeRate = $totalGmv > 0 ? round($totalRevenue / $totalGmv * 100, 2) : 0;
 
         // Active subscriptions total
@@ -144,6 +155,7 @@ final class AdminAnalyticsController extends Controller
             'summary' => [
                 'total_gmv' => round((float) $totalGmv, 2),
                 'total_commission' => round((float) $totalRevenue, 2),
+                'commission_owed' => round((float) $commissionOwed, 2),
                 'take_rate_pct' => $takeRate,
                 'estimated_mrr' => round($estimatedMrr, 2),
                 'active_subscriptions' => $activeSubscriptions,
@@ -157,5 +169,12 @@ final class AdminAnalyticsController extends Controller
                 'total_entries' => DB::table('entries')->whereNotIn('status', ['draft'])->count(),
             ],
         ]);
+    }
+
+    private function formatYearMonth(string $yearMonth): string
+    {
+        $parsed = CarbonImmutable::createFromFormat('!Y-m', $yearMonth);
+
+        return $parsed ? $parsed->format('M Y') : $yearMonth;
     }
 }
