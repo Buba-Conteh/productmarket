@@ -38,7 +38,10 @@ final class SocialAccountService
         $tokens = $provider->exchangeCodeForToken($code);
         $profile = $provider->fetchAccountProfile($tokens);
 
-        $grantedScopes = (array) config("social_oauth.{$platformSlug}.scopes", []);
+        // Prefer what the provider actually granted — a creator can untick a
+        // scope on the consent screen. Fall back to the requested scopes when
+        // the token response does not report them.
+        $grantedScopes = $tokens->scopes ?? (array) config("social_oauth.{$platformSlug}.scopes", []);
 
         $account = DB::transaction(function () use ($user, $platform, $tokens, $profile, $grantedScopes) {
             return SocialAccount::updateOrCreate(

@@ -7,6 +7,7 @@ namespace App\Services\Social;
 use App\Models\Entry;
 use App\Models\SocialAccount;
 use App\Support\FileUploader;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -60,22 +61,36 @@ final readonly class TikTokPostingService
 
         $this->socialAccountService->refreshIfNeeded($account);
 
-        $response = Http::withToken($account->oauth_token)->post(self::CREATOR_INFO_URL);
+        // TikTok expects a JSON object body with an explicit UTF-8 charset;
+        // Laravel's bare post() would send an empty JSON array ("[]").
+        try {
+            $response = Http::withToken($account->oauth_token)
+                ->withBody('{}', 'application/json; charset=UTF-8')
+                ->post(self::CREATOR_INFO_URL);
+        } catch (ConnectionException $e) {
+            Log::warning('TikTok creator info query unreachable', [
+                'account_id' => $account->id,
+                'message' => $e->getMessage(),
+            ]);
 
-        $errorCode = (string) $response->json('error.code', 'ok');
+            throw new RuntimeException('Could not reach TikTok. Please try again.');
+        }
+
+        $errorCode = (string) $response->json('error.code', $response->successful() ? 'ok' : 'http_'.$response->status());
 
         if ($response->failed() || $errorCode !== 'ok') {
             Log::warning('TikTok creator info query failed', [
                 'account_id' => $account->id,
+                'status' => $response->status(),
                 'error_code' => $errorCode,
                 'response' => $response->body(),
             ]);
 
-            throw new RuntimeException(
-                $errorCode === 'spam_risk_too_many_posts' || $errorCode === 'reached_active_user_cap'
-                    ? 'This TikTok account has reached its posting limit. Please try again later.'
-                    : 'Could not load your TikTok posting settings. Please try again.'
-            );
+            throw new RuntimeException(match ($errorCode) {
+                'spam_risk_too_many_posts', 'reached_active_user_cap' => 'This TikTok account has reached its posting limit. Please try again later.',
+                'access_token_invalid', 'scope_not_authorized', 'scope_permission_missed', 'http_401' => 'Your TikTok connection does not allow posting. Please reconnect your TikTok account and approve video posting.',
+                default => 'Could not load your TikTok posting settings. Please try again.',
+            });
         }
 
         $data = $response->json('data', []);
