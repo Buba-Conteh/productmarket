@@ -51,3 +51,36 @@ Gives admins a dedicated financial reconciliation view at `/admin/earnings` sepa
 - `resources/js/pages/analytics/admin.tsx` — Wrapped in `AdminLayout`, displays commission still owed.
 - `resources/js/components/admin-sidebar.tsx` — Adds **Platform Earnings** and **Analytics** links.
 - `tests/Feature/Admin/AdminEarningsTest.php` & `tests/Feature/Admin/AdminAnalyticsTest.php` — Pest test coverage.
+
+## Follow-up: net after Stripe fees, and whose money the balance is
+
+Branch: `fix/platform-earnings-net-and-balance`
+
+### Net earnings now subtract Stripe fees
+- `StripePlatformAccountService::stripeFees()` reads the platform's Stripe balance
+  transactions (cached 5 min, up to 5,000) and adds up the Stripe fees paid:
+  the `fee` on every transaction (escrow deposits, product funding, subscriptions)
+  plus the amount of Stripe's own fee entries (`stripe_fee`, `stripe_fx_fee`,
+  `tax_fee`: Connect account and payout fees, billing fees). USD only.
+- Net earnings = paid commission + collected subscriptions − referral bonuses paid
+  − Stripe fees. If Stripe fees can't be loaded, net is shown before Stripe fees
+  and the card says so (`summary.stripe_fees_available = false`).
+
+### Stripe balance split into held money and the platform's share
+- `PlatformEarningsService::withHeldFunds()` adds to `stripe_balance`:
+  - `escrow_held`: campaign escrow not yet paid out or refunded. Escrow is only
+    released when a payout is paid, so owed creator payouts are included.
+  - `product_funding_held`: product funding not yet paid out or refunded.
+  - `platform_share`: USD available + pending − held money. An estimate; negative
+    means escrow isn't fully covered by money in Stripe.
+- Stub-mode deposits (`pending_…` IDs, `is_stub` product funding) hold no real
+  money and are left out.
+- UI: the balance card no longer says "Ready to Pay Out", and a new
+  `held-funds-breakdown.tsx` shows the split.
+
+### Tests
+- `AdminEarningsTest` covers Stripe fees (charge fee, Connect fee, EUR ignored),
+  net after fees, escrow held (stub deposit ignored), the platform share, and net
+  before fees when Stripe is down.
+- `FakeStripe` now matches stubbed paths at a path boundary, so `/v1/balance`
+  no longer answers `/v1/balance_transactions`.

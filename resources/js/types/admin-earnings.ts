@@ -12,6 +12,9 @@ export interface PlatformEarningsSummary {
     subscriptions_available: boolean;
     referral_bonuses_paid: number;
     referral_bonuses_pending: number;
+    stripe_fees: number;
+    stripe_fees_available: boolean;
+    stripe_fees_truncated: boolean;
     net_earnings: number;
 }
 
@@ -61,6 +64,13 @@ export interface StripeBalanceSnapshot {
     balances: StripeCurrencyBalance[];
     fetched_at: string | null;
     error: string | null;
+    /** Campaign escrow not yet paid out or refunded (includes owed creator payouts). */
+    escrow_held: number;
+    /** Product funding not yet paid out or refunded. */
+    product_funding_held: number;
+    held_for_others: number;
+    /** USD available + pending, minus what is held for others. An estimate. */
+    platform_share: number;
 }
 
 export interface StripeSubscriptionsMeta {

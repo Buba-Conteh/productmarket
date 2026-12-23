@@ -24,7 +24,20 @@ final readonly class StripePlatformAccountService
 
     private const int CACHE_TTL_SECONDS = 300;
 
+    private const string FEES_CACHE_KEY = 'admin:platform_earnings:stripe_fees';
+
     private const int MAX_INVOICES = 2000;
+
+    private const int MAX_BALANCE_TRANSACTIONS = 5000;
+
+    /**
+     * Balance transaction types that are themselves a Stripe charge to the
+     * platform (Connect account fees, payout fees, billing fees…). Their cost
+     * is the amount; every other type carries its cost in `fee`.
+     *
+     * @var list<string>
+     */
+    private const array FEE_TYPES = ['stripe_fee', 'stripe_fx_fee', 'tax_fee'];
 
     /** @var list<string> */
     private const array ZERO_DECIMAL_CURRENCIES = [
@@ -219,11 +232,88 @@ final readonly class StripePlatformAccountService
         });
     }
 
-    /** Bust cached Stripe balance and subscription figures. */
+    /**
+     * Total Stripe fees the platform has paid: processing fees on charges
+     * (escrow deposits, product funding, subscriptions) plus Stripe's own fee
+     * entries (Connect account and payout fees, billing fees). Fees Stripe gave
+     * back reduce the total.
+     *
+     * @return array{available: bool, total: float, fetched_at: ?string, truncated: bool, error: ?string}
+     */
+    public function stripeFees(): array
+    {
+        return Cache::remember(self::FEES_CACHE_KEY, self::CACHE_TTL_SECONDS, function (): array {
+            $stripe = $this->client();
+
+            if ($stripe === null) {
+                return $this->emptyStripeFees('Stripe secret key is not configured.');
+            }
+
+            try {
+                $transactions = $stripe->balanceTransactions->all(['limit' => 100]);
+
+                $totalMinor = 0;
+                $scanned = 0;
+                $truncated = false;
+
+                foreach ($transactions->autoPagingIterator() as $transaction) {
+                    if (++$scanned > self::MAX_BALANCE_TRANSACTIONS) {
+                        $truncated = true;
+                        break;
+                    }
+
+                    if (strtolower((string) ($transaction->currency ?? 'usd')) !== 'usd') {
+                        continue;
+                    }
+
+                    $totalMinor += in_array($transaction->type ?? null, self::FEE_TYPES, true)
+                        ? -(int) ($transaction->amount ?? 0)
+                        : (int) ($transaction->fee ?? 0);
+                }
+            } catch (ApiErrorException $e) {
+                Log::warning('Failed to retrieve Stripe balance transactions', [
+                    'error' => $e->getMessage(),
+                ]);
+
+                return $this->emptyStripeFees('Could not reach Stripe to load Stripe fees.');
+            } catch (\Throwable $e) {
+                Log::warning('Unexpected error retrieving Stripe balance transactions', [
+                    'error' => $e->getMessage(),
+                ]);
+
+                return $this->emptyStripeFees('Could not load Stripe fees.');
+            }
+
+            return [
+                'available' => true,
+                'total' => $this->fromMinorUnits(max(0, $totalMinor), 'usd'),
+                'fetched_at' => CarbonImmutable::now()->toISOString(),
+                'truncated' => $truncated,
+                'error' => null,
+            ];
+        });
+    }
+
+    /** Bust cached Stripe balance, subscription and fee figures. */
     public function clearCache(): void
     {
         Cache::forget(self::BALANCE_CACHE_KEY);
         Cache::forget(self::SUBSCRIPTIONS_CACHE_KEY);
+        Cache::forget(self::FEES_CACHE_KEY);
+    }
+
+    /**
+     * @return array{available: bool, total: float, fetched_at: ?string, truncated: bool, error: ?string}
+     */
+    private function emptyStripeFees(string $error): array
+    {
+        return [
+            'available' => false,
+            'total' => 0.0,
+            'fetched_at' => null,
+            'truncated' => false,
+            'error' => $error,
+        ];
     }
 
     private function client(): ?StripeClient

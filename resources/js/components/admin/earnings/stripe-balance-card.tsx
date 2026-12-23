@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { AlertCircle, Landmark, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { HeldFundsBreakdown } from '@/components/admin/earnings/held-funds-breakdown';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -69,8 +70,9 @@ export function StripeBalanceCard({ balance }: Props) {
                         )}
                     </div>
                     <CardDescription>
-                        Available funds ready to pay out and pending funds still
-                        settling in the platform Stripe account.
+                        Everything in the platform Stripe account. Most of it is
+                        escrow held for creators and brands, not platform
+                        earnings.
                     </CardDescription>
                 </div>
 
@@ -116,7 +118,7 @@ export function StripeBalanceCard({ balance }: Props) {
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4">
                                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                    Available (Ready to Pay Out)
+                                    Available
                                 </p>
                                 <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
                                     {formatUsd(balance.usd_available)}
@@ -132,6 +134,8 @@ export function StripeBalanceCard({ balance }: Props) {
                                 </p>
                             </div>
                         </div>
+
+                        <HeldFundsBreakdown balance={balance} />
 
                         {extraCurrencies.length > 0 && (
                             <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
