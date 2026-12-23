@@ -18,7 +18,7 @@ final class AdminPayoutController extends Controller
 {
     private const array FILTERS = ['attention', 'failed', 'awaiting_account', 'pending', 'paid', 'all'];
 
-    public function index(Request $request): Response
+    public function index(Request $request, PayoutSendCodeService $codes): Response
     {
         $filter = in_array($request->query('filter'), self::FILTERS, true)
             ? $request->query('filter')
@@ -60,6 +60,7 @@ final class AdminPayoutController extends Controller
         return Inertia::render('admin/payouts/index', [
             'payouts' => $payouts,
             'filter' => $filter,
+            'code_required' => $codes->required(),
             'totals' => [
                 'failed' => (string) Payout::where('status', 'failed')->sum('net_amount'),
                 'awaiting_account' => (string) Payout::where('status', 'pending')
@@ -78,13 +79,13 @@ final class AdminPayoutController extends Controller
         PayoutService $payoutService,
         PayoutSendCodeService $codes,
     ): RedirectResponse {
-        $code = $this->validatedCode($request);
+        $code = $this->validatedCode($request, $codes);
 
         if ($payout->status !== 'failed') {
             return back()->with('error', 'Only failed payouts can be retried.');
         }
 
-        if (! $codes->verify($request->user(), $payout, $code)) {
+        if (! $this->codeAccepted($request, $payout, $codes, $code)) {
             return $this->wrongCode();
         }
 
@@ -126,13 +127,13 @@ final class AdminPayoutController extends Controller
         PayoutService $payoutService,
         PayoutSendCodeService $codes,
     ): RedirectResponse {
-        $code = $this->validatedCode($request);
+        $code = $this->validatedCode($request, $codes);
 
         if ($reason = $this->cannotSendReason($payout)) {
             return back()->with('error', $reason);
         }
 
-        if (! $codes->verify($request->user(), $payout, $code)) {
+        if (! $this->codeAccepted($request, $payout, $codes, $code)) {
             return $this->wrongCode();
         }
 
@@ -152,11 +153,30 @@ final class AdminPayoutController extends Controller
         };
     }
 
-    private function validatedCode(Request $request): string
+    /** The submitted code, or null when this environment doesn't ask for one. */
+    private function validatedCode(Request $request, PayoutSendCodeService $codes): ?string
     {
+        if (! $codes->required()) {
+            return null;
+        }
+
         return $request->validate([
             'code' => ['required', 'string', 'digits:'.PayoutSendCodeService::LENGTH],
         ])['code'];
+    }
+
+    private function codeAccepted(Request $request, Payout $payout, PayoutSendCodeService $codes, ?string $code): bool
+    {
+        if (! $codes->required()) {
+            Log::warning('Admin payout confirmed without an emailed code (PAYOUT_REQUIRE_SEND_CODE=false)', [
+                'payout_id' => $payout->id,
+                'admin_id' => $request->user()->id,
+            ]);
+
+            return true;
+        }
+
+        return $code !== null && $codes->verify($request->user(), $payout, $code);
     }
 
     private function wrongCode(): RedirectResponse

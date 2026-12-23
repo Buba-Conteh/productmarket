@@ -10,6 +10,7 @@ use App\Models\PlatformSetting;
 use App\Notifications\PayoutFailureAlert;
 use App\Notifications\PayoutProcessed;
 use App\Notifications\PayoutSendCodeIssued;
+use App\Services\PayoutSendCodeService;
 use App\Services\PayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -272,6 +273,66 @@ it('retries a failed transfer once, then marks it failed, alerts admins and lets
         ->assertSessionHas('error', 'Only failed payouts can be retried.');
     $this->actingAs($brand)->post(route('admin.payouts.retry', $payout))->assertForbidden();
     expect(FakeStripe::current()->callsTo('/v1/transfers'))->toHaveCount(3);
+});
+
+/** A contest prize payout that Stripe refused twice, so it is failed. */
+function failedPayout(): Payout
+{
+    $brand = Flow::brand();
+    $campaign = Flow::launch($brand, 'contest', ['runner_up_prize' => null]);
+    $entry = Flow::submitEntry(Flow::creator(), $campaign);
+
+    $declined = ['error' => ['type' => 'invalid_request_error', 'message' => 'Insufficient platform balance.']];
+    FakeStripe::current()->replyOnce('/v1/transfers', $declined, 400)->replyOnce('/v1/transfers', $declined, 400);
+
+    Flow::selectWinner($brand, $entry);
+
+    return Payout::sole();
+}
+
+it('lets an admin retry a payout without a code when the emailed code is turned off', function () {
+    config(['payouts.require_send_code' => false]);
+    $admin = Flow::admin();
+    $payout = failedPayout();
+
+    $this->actingAs($admin)
+        ->get(route('admin.payouts.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('code_required', false));
+
+    $this->actingAs($admin)
+        ->post(route('admin.payouts.retry', $payout))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Payout queued for transfer.');
+
+    expect($payout->fresh()->status)->toBe('paid');
+    Notification::assertNotSentTo($admin, PayoutSendCodeIssued::class);
+});
+
+it('still asks for the emailed code in production, even when it is turned off', function () {
+    $codes = app(PayoutSendCodeService::class);
+
+    config(['payouts.require_send_code' => true]);
+    expect($codes->required())->toBeTrue();
+
+    config(['payouts.require_send_code' => false]);
+    expect($codes->required())->toBeFalse();
+
+    // Switching the environment over HTTP would also switch CSRF back on,
+    // so the production rule is checked on the service the controller uses.
+    app()['env'] = 'production';
+    expect($codes->required())->toBeTrue();
+    app()['env'] = 'testing';
+});
+
+it('rejects a retry without a code while the emailed code is required', function () {
+    $admin = Flow::admin();
+    $payout = failedPayout();
+
+    $this->actingAs($admin)
+        ->post(route('admin.payouts.retry', $payout))
+        ->assertSessionHasErrors('code');
+
+    expect($payout->fresh()->status)->toBe('failed');
 });
 
 it('never transfers the same payout twice', function () {
