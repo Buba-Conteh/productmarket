@@ -141,8 +141,10 @@ export function EarningsSummaryCards({ summary, stripeSubscriptions }: Props) {
                             ? `-${formatUsd(Math.abs(summary.net_earnings))}`
                             : formatUsd(summary.net_earnings)}
                     </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Total earned minus referral bonuses
+                    <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                        {summary.stripe_fees_available
+                            ? `After referral bonuses and ${formatUsd(summary.stripe_fees)} Stripe fees${summary.stripe_fees_truncated ? ' (capped)' : ''}`
+                            : 'After referral bonuses, before Stripe fees (couldn’t load them)'}
                     </p>
                 </CardContent>
             </Card>

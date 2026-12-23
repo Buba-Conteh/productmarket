@@ -6,6 +6,7 @@ use App\Models\BrandProfile;
 use App\Models\Campaign;
 use App\Models\CreatorProfile;
 use App\Models\Entry;
+use App\Models\EscrowTransaction;
 use App\Models\Industry;
 use App\Models\Payout;
 use App\Models\User;
@@ -253,10 +254,47 @@ test('admin sees summary metrics, monthly chart, live stripe balance, and payout
         ],
     ]);
 
+    // Fake Stripe balance transactions — Stripe fees the platform paid:
+    // $145.30 processing fee on an escrow charge + $2.00 Connect account fee
+    // ($200 negative amount, no fee field), a transfer with no fee, and a
+    // EUR fee that is ignored. Total: $147.30.
+    $this->stripe->replyAlways('/v1/balance_transactions', [
+        'object' => 'list',
+        'has_more' => false,
+        'data' => [
+            ['id' => 'txn_charge', 'object' => 'balance_transaction', 'type' => 'charge', 'currency' => 'usd', 'amount' => 500000, 'fee' => 14530],
+            ['id' => 'txn_connect', 'object' => 'balance_transaction', 'type' => 'stripe_fee', 'currency' => 'usd', 'amount' => -200, 'fee' => 0],
+            ['id' => 'txn_transfer', 'object' => 'balance_transaction', 'type' => 'transfer', 'currency' => 'usd', 'amount' => -8500, 'fee' => 0],
+            ['id' => 'txn_eur', 'object' => 'balance_transaction', 'type' => 'charge', 'currency' => 'eur', 'amount' => 5000, 'fee' => 175],
+        ],
+    ]);
+
+    // Escrow: $1,000 deposited, $300 paid out => $700 still held for others.
+    // A stub-mode deposit (placeholder ID, no real money) is left out.
+    EscrowTransaction::create([
+        'campaign_id' => $campaign->id,
+        'brand_profile_id' => $campaign->brand_profile_id,
+        'total_held' => '1000.00',
+        'total_released' => '300.00',
+        'total_refunded' => '0.00',
+        'stripe_payment_intent_id' => 'pi_real_deposit',
+        'status' => 'partially_released',
+    ]);
+    EscrowTransaction::create([
+        'campaign_id' => $campaign->id,
+        'brand_profile_id' => $campaign->brand_profile_id,
+        'total_held' => '500.00',
+        'total_released' => '0.00',
+        'total_refunded' => '0.00',
+        'stripe_payment_intent_id' => 'pending_stub_deposit',
+        'status' => 'held',
+    ]);
+
     $response = $this->actingAs($admin)->get(route('admin.earnings.index'));
 
     // Total earned = $45 commission paid + $189 subscriptions = $234
-    // Net earnings = $234 - $25 referral bonus paid = $209
+    // Net earnings = $234 - $25 referral bonus paid - $147.30 Stripe fees = $61.70
+    // Platform share = $4,854.70 + $620.15 balance - $700 escrow held = $4,774.85
     $response->assertOk()->assertInertia(fn ($page) => $page
         ->component('admin/earnings/index')
         ->where('summary.commission_paid', 45)
@@ -267,10 +305,15 @@ test('admin sees summary metrics, monthly chart, live stripe balance, and payout
         ->where('summary.total_earned', 234)
         ->where('summary.referral_bonuses_paid', 25)
         ->where('summary.referral_bonuses_pending', 10)
-        ->where('summary.net_earnings', 209)
+        ->where('summary.stripe_fees', 147.3)
+        ->where('summary.stripe_fees_available', true)
+        ->where('summary.net_earnings', 61.7)
         ->where('stripe_balance.available', true)
         ->where('stripe_balance.usd_available', 4854.7)
         ->where('stripe_balance.usd_pending', 620.15)
+        ->where('stripe_balance.escrow_held', 700)
+        ->where('stripe_balance.product_funding_held', 0)
+        ->where('stripe_balance.platform_share', 4774.85)
         ->has('earnings_by_month', 12)
         ->where('earnings_by_month.11.commission', 15)
         ->where('earnings_by_month.11.subscriptions', 140)
@@ -387,12 +430,16 @@ test('page degrades gracefully when stripe is unavailable or unconfigured', func
 
     $this->stripe->replyAlways('/v1/balance', ['error' => ['message' => 'Down']], 500);
     $this->stripe->replyAlways('/v1/invoices', ['error' => ['message' => 'Down']], 500);
+    $this->stripe->replyAlways('/v1/balance_transactions', ['error' => ['message' => 'Down']], 500);
 
+    // Without Stripe fees, net is shown before them and the page says so.
     $this->actingAs($admin)
         ->get(route('admin.earnings.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('summary.commission_paid', 18)
+            ->where('summary.stripe_fees_available', false)
+            ->where('summary.net_earnings', 18)
             ->where('summary.subscription_revenue', 0)
             ->where('summary.subscriptions_available', false)
             ->where('stripe_balance.available', false)
