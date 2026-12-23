@@ -14,6 +14,7 @@ use App\Services\Social\DataObjects\PlatformVideo;
 use App\Services\Social\DataObjects\TokenSet;
 use App\Services\Social\Exceptions\PlatformConnectionException;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -287,7 +288,9 @@ final class SocialAccountService
 
         try {
             $tokens = $provider->refreshAccessToken($account);
-        } catch (PlatformConnectionException $e) {
+        } catch (PlatformConnectionException|ConnectionException $e) {
+            // A network blip during refresh must not crash the caller; it
+            // carries on with the current token and the next run retries.
             Log::warning('social_account_token_refresh_failed', [
                 'social_account_id' => $account->id,
                 'platform' => $platform->slug,

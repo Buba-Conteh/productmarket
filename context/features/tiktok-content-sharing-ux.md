@@ -93,6 +93,68 @@ generic creator-info error.
 - Tests: `TikTokPublishUxTest` (request body/header, reconnect message) and
   `TokenExchangeTest` (granted-scope parsing).
 
+## Fix — "TikTok posting failed" although the video was posted (2026-12-23)
+
+`PublishToTikTokJob` only accepted `PUBLISH_COMPLETE` **with** a
+`publicaly_available_post_id`. TikTok fills that in only for public posts after
+moderation; private posts (all an unaudited app can make) never get one. The job
+polled for 2 minutes, then marked the post `failed`, and **Try again** would post
+a duplicate.
+
+- `PUBLISH_COMPLETE` alone now counts as published. `TikTokPublishRecorder`
+  sets `publish_status = published`, stores the link when there is a video ID,
+  and moves the entry live. Pitch entries without a link stay approved, because
+  pitch payment needs the link (the creator adds it, or the follow-up finds it).
+- `ResolveTikTokPostJob` re-checks every 10 min for up to 6 tries when TikTok is
+  still processing, or published without an ID. It fills in `posted_url` (which
+  view sync needs) once the ID appears. It marks the post failed only if TikTok
+  says `FAILED`, or never confirms the post at all.
+- `fetchPublishStatus` checks TikTok's `error.code` and sends a JSON object body.
+  A failed or unreachable status check returns `UNKNOWN` (keep waiting) instead
+  of `FAILED`.
+- A post is marked failed only when the chunk upload fails or TikTok reports
+  `FAILED`. Problems moving the entry live after publishing are logged, not
+  turned into a failed upload.
+- No migrations, and no frontend change: the card already shows
+  "Your video is live on TikTok." when there is no link.
+- Tests: 8 new cases in `TikTokPublishUxTest`.
+
+## Follow-up — review hardening (2026-12-23)
+
+Fixes from a review of the publish-status fix:
+
+- **TikTok-only pitch entries:** when TikTok publishes without a link, the
+  posting card shows `TikTokLinkForm`, which lets the creator paste the TikTok URL
+  and use "Mark as live & release payment" (`POST /entries/{id}/live`). Before,
+  only non-TikTok platforms had a link input, which left these entries stuck.
+- **No more stuck spinners:**
+  - `SocialAccountService::refreshIfNeeded()` now also catches `ConnectionException`.
+  - `PublishToTikTokJob::failed()` hands a `processing` post to the follow-up,
+    or marks a `pending` one (upload never finished) as failed.
+  - `ResolveTikTokPostJob::failed()` keeps the follow-up chain going.
+- **Shorter publish job:** it polls for 30s (was 2 min), then hands off. The
+  follow-up uses a backoff schedule of 1, 2, 5, 10, 15 and 30 min (about 63 min
+  in total). A public post's link usually shows up within minutes, and pitch
+  payment is released then.
+- **Queue:** `.env.example` documents `DB_QUEUE_RETRY_AFTER=360`. Staging and
+  production must set it above the 300s job timeout, or a second worker reclaims
+  a running upload.
+- **Frontend:**
+  - Polling survives up to 5 failed status checks in a row.
+  - The `entry` prop reloads when a post finishes.
+  - The card stays visible after the entry goes live.
+  - The "posted, no link" and "failed" messages now describe what actually
+    happened.
+- **Smaller fixes:**
+  - An empty video ID is ignored.
+  - Null guard after `fresh()`.
+  - No sleep after the last poll.
+  - The give-up log records the last status.
+- **Tests:** 12 more cases in `TikTokPublishUxTest`, covering crash handling,
+  refresh network errors, pitch follow-up, running out of attempts,
+  FAILED-not-regressing-published, superseded and already-linked posts,
+  markLive failure, and empty IDs.
+
 ## Verification still needed
 
 - [ ] Real TikTok sandbox account: confirm `creator_info/query` response and that

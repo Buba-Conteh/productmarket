@@ -293,8 +293,16 @@ final readonly class TikTokPostingService
 
     /**
      * Poll TikTok for the publish status of a given publish_id.
-     * Returns ['status' => ..., 'video_id' => ...].
-     * Possible statuses: PROCESSING_UPLOAD, PROCESSING_DOWNLOAD, PUBLISH_COMPLETE, FAILED.
+     *
+     * Statuses: PROCESSING_UPLOAD, PROCESSING_DOWNLOAD, PUBLISH_COMPLETE,
+     * FAILED — plus UNKNOWN when the check itself could not be completed
+     * (network error, API error), which callers should treat as "ask again".
+     *
+     * TikTok only reports a video ID once the post is public and has passed
+     * moderation, so PUBLISH_COMPLETE may arrive with video_id null — private
+     * posts (the only kind an unaudited app may make) never get one.
+     *
+     * @return array{status: string, video_id: string|null, fail_reason: string|null}
      */
     public function fetchPublishStatus(SocialAccount $account, string $publishId): array
     {
@@ -302,31 +310,48 @@ final readonly class TikTokPostingService
             return [
                 'status' => 'PUBLISH_COMPLETE',
                 'video_id' => 'stub_video_'.substr(md5($publishId), 0, 12),
+                'fail_reason' => null,
             ];
         }
 
         $this->socialAccountService->refreshIfNeeded($account);
 
-        $response = Http::withToken($account->oauth_token)
-            ->post(self::PUBLISH_STATUS_URL, [
+        try {
+            $response = Http::withToken($account->oauth_token)
+                ->withBody(
+                    (string) json_encode(['publish_id' => $publishId]),
+                    'application/json; charset=UTF-8',
+                )
+                ->post(self::PUBLISH_STATUS_URL);
+        } catch (ConnectionException $e) {
+            Log::warning('TikTok publish status check unreachable', [
                 'publish_id' => $publishId,
+                'message' => $e->getMessage(),
             ]);
 
-        if ($response->failed()) {
+            return ['status' => 'UNKNOWN', 'video_id' => null, 'fail_reason' => null];
+        }
+
+        $errorCode = (string) $response->json('error.code', $response->successful() ? 'ok' : 'http_'.$response->status());
+
+        if ($response->failed() || $errorCode !== 'ok') {
             Log::warning('TikTok publish status check failed', [
                 'publish_id' => $publishId,
+                'status' => $response->status(),
+                'error_code' => $errorCode,
                 'response' => $response->body(),
             ]);
 
-            return ['status' => 'FAILED', 'video_id' => null];
+            return ['status' => 'UNKNOWN', 'video_id' => null, 'fail_reason' => null];
         }
 
         $data = $response->json('data', []);
         $videoIds = $data['publicaly_available_post_id'] ?? [];
 
         return [
-            'status' => (string) ($data['status'] ?? 'FAILED'),
-            'video_id' => ! empty($videoIds) ? (string) $videoIds[0] : null,
+            'status' => (string) ($data['status'] ?? 'UNKNOWN'),
+            'video_id' => isset($videoIds[0]) && filled((string) $videoIds[0]) ? (string) $videoIds[0] : null,
+            'fail_reason' => isset($data['fail_reason']) ? (string) $data['fail_reason'] : null,
         ];
     }
 
