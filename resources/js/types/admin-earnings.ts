@@ -69,7 +69,9 @@ export interface StripeBalanceSnapshot {
     /** Product funding not yet paid out or refunded. */
     product_funding_held: number;
     held_for_others: number;
-    /** USD available + pending, minus what is held for others. An estimate. */
+    /** Platform-funded referral bonuses owed but not yet sent. */
+    referral_bonuses_owed: number;
+    /** USD available + pending, minus what is held for others and owed referral bonuses. An estimate. */
     platform_share: number;
 }
 

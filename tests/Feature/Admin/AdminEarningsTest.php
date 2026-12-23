@@ -289,12 +289,35 @@ test('admin sees summary metrics, monthly chart, live stripe balance, and payout
         'stripe_payment_intent_id' => 'pending_stub_deposit',
         'status' => 'held',
     ]);
+    // A cancelled campaign: the unowed part was refunded and the deposit is
+    // marked "refunded", but $150 is still owed to creators — it counts.
+    EscrowTransaction::create([
+        'campaign_id' => $campaign->id,
+        'brand_profile_id' => $campaign->brand_profile_id,
+        'total_held' => '1000.00',
+        'total_released' => '0.00',
+        'total_refunded' => '850.00',
+        'stripe_payment_intent_id' => 'pi_cancelled_deposit',
+        'status' => 'refunded',
+    ]);
+    // Over-released by $20: counts as 0 and doesn't offset the others.
+    EscrowTransaction::create([
+        'campaign_id' => $campaign->id,
+        'brand_profile_id' => $campaign->brand_profile_id,
+        'total_held' => '100.00',
+        'total_released' => '120.00',
+        'total_refunded' => '0.00',
+        'stripe_payment_intent_id' => 'pi_over_released',
+        'status' => 'fully_released',
+    ]);
 
     $response = $this->actingAs($admin)->get(route('admin.earnings.index'));
 
     // Total earned = $45 commission paid + $189 subscriptions = $234
     // Net earnings = $234 - $25 referral bonus paid - $147.30 Stripe fees = $61.70
-    // Platform share = $4,854.70 + $620.15 balance - $700 escrow held = $4,774.85
+    // Escrow held = $700 + $150 (cancelled campaign) = $850
+    // Platform share = $4,854.70 + $620.15 balance - $850 escrow held
+    //                  - $10 referral bonus owed = $4,614.85
     $response->assertOk()->assertInertia(fn ($page) => $page
         ->component('admin/earnings/index')
         ->where('summary.commission_paid', 45)
@@ -311,9 +334,10 @@ test('admin sees summary metrics, monthly chart, live stripe balance, and payout
         ->where('stripe_balance.available', true)
         ->where('stripe_balance.usd_available', 4854.7)
         ->where('stripe_balance.usd_pending', 620.15)
-        ->where('stripe_balance.escrow_held', 700)
+        ->where('stripe_balance.escrow_held', 850)
         ->where('stripe_balance.product_funding_held', 0)
-        ->where('stripe_balance.platform_share', 4774.85)
+        ->where('stripe_balance.referral_bonuses_owed', 10)
+        ->where('stripe_balance.platform_share', 4614.85)
         ->has('earnings_by_month', 12)
         ->where('earnings_by_month.11.commission', 15)
         ->where('earnings_by_month.11.subscriptions', 140)

@@ -115,9 +115,6 @@ final class FakeStripe implements ClientInterface
     }
 
     /**
-     * @return array{0: int, 1: array<string, mixed>}
-     */
-    /**
      * Whether a stubbed fragment answers this path. It must end at a path
      * boundary, so '/v1/balance' doesn't answer '/v1/balance_transactions'.
      */
@@ -134,6 +131,9 @@ final class FakeStripe implements ClientInterface
         return $next === '' || $next === '/' || ! preg_match('/[a-z0-9_]/i', $next);
     }
 
+    /**
+     * @return array{0: int, 1: array<string, mixed>}
+     */
     private function replyFor(string $path): array
     {
         foreach (array_keys($this->queued) as $fragment) {

@@ -14,7 +14,7 @@ Gives admins a dedicated financial reconciliation view at `/admin/earnings` sepa
 - **Commission** — Paid platform fees from `payouts` (`status = 'paid'`), alongside **still owed** fees from unpaid payouts (`pending`, `processing`, `failed`).
 - **Subscription Revenue** — Actual cash collected (`amount_paid` minus post-payment credit notes) from paid Stripe subscription invoices (USD).
 - **Referral Bonuses Paid Out** — Total `referral_bonus` payouts with `status = 'paid'` (platform-funded cost), plus pending referral cost if any.
-- **Net Earnings** — `Total Earned - Referral Bonuses Paid Out`.
+- **Net Earnings** — `Total Earned - Referral Bonuses Paid Out - Stripe Fees` (see the follow-up section below; shown before Stripe fees when they can't be loaded).
 
 ### 2. Live Stripe Platform Balance
 - Displays live **Available** and **Pending** balances from Stripe (`$stripe->balance->retrieve()`), grouped by currency (USD primary, plus any additional non-zero currencies).
@@ -84,3 +84,22 @@ Branch: `fix/platform-earnings-net-and-balance`
   before fees when Stripe is down.
 - `FakeStripe` now matches stubbed paths at a path boundary, so `/v1/balance`
   no longer answers `/v1/balance_transactions`.
+
+## Follow-up 2: review fixes
+
+Branch: `fix/earnings-held-funds-review`
+
+- `escrow_held` counts every deposit whatever its status, like
+  `EscrowService::unspentAmount()`. A cancelled campaign's deposit is marked
+  `refunded` but still holds what it owes creators (unpaid payouts, accepted
+  Pitch bids); filtering on status dropped that money and inflated the
+  platform's share. Each row counts only its own positive remainder, so an
+  over-released deposit can't offset another. Product funding is counted the same way.
+- `platform_share` also subtracts `referral_bonuses_owed` (platform-funded
+  referral bonuses owed but not yet sent), shown in the breakdown when above zero.
+
+### Known limit (not fixed here)
+Stripe fees and subscription revenue are read from Stripe during the page
+request on a cache miss (up to 50 balance-transaction pages and 20 invoice
+pages). That gets slow as volume grows, and fees past 5,000 transactions are
+dropped. Before volume grows, sync these into a local table with a scheduled job.
