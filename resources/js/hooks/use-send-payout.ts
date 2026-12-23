@@ -8,9 +8,14 @@ const ROUTES = { send, retry };
 
 /**
  * Confirms a manual payout with an emailed code: opening the dialog emails the
- * code, and submitting it sends the payout (or retries a failed one).
+ * code, and submitting it sends the payout (or retries a failed one). When
+ * codeRequired is false (testing environments), no code is emailed or sent.
  */
-export function useSendPayout(payoutId: string, action: PayoutAction) {
+export function useSendPayout(
+    payoutId: string,
+    action: PayoutAction,
+    codeRequired: boolean,
+) {
     const [open, setOpen] = useState(false);
     const [code, setCode] = useState('');
     const [error, setError] = useState<string>();
@@ -44,7 +49,7 @@ export function useSendPayout(payoutId: string, action: PayoutAction) {
 
         setOpen(next);
 
-        if (next) {
+        if (next && codeRequired) {
             requestCode();
         }
     };
@@ -54,7 +59,7 @@ export function useSendPayout(payoutId: string, action: PayoutAction) {
         setSending(true);
         router.post(
             ROUTES[action].url(payoutId),
-            { code },
+            codeRequired ? { code } : {},
             {
                 preserveScroll: true,
                 preserveState: true,

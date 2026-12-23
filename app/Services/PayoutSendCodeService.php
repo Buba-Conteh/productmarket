@@ -31,6 +31,15 @@ final readonly class PayoutSendCodeService
     private const int WINDOW_SECONDS = 600;
 
     /**
+     * Whether manual payouts need an emailed code. Testing environments can
+     * turn it off; production always needs it.
+     */
+    public function required(): bool
+    {
+        return app()->isProduction() || (bool) config('payouts.require_send_code', true);
+    }
+
+    /**
      * Email the admin a new code. Their earlier codes stop working.
      *
      * @throws ValidationException when too many were requested or the email fails

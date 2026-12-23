@@ -55,6 +55,7 @@ type Paginator = {
 type Props = {
     payouts: Paginator;
     filter: Filter;
+    code_required: boolean;
     totals: {
         failed: string;
         awaiting_account: string;
@@ -109,7 +110,13 @@ function FilterTabs({ active }: { active: Filter }) {
     );
 }
 
-function PayoutRow({ payout }: { payout: AdminPayout }) {
+function PayoutRow({
+    payout,
+    codeRequired,
+}: {
+    payout: AdminPayout;
+    codeRequired: boolean;
+}) {
     return (
         <TableRow>
             <TableCell>
@@ -149,6 +156,7 @@ function PayoutRow({ payout }: { payout: AdminPayout }) {
                         payoutId={payout.id}
                         creatorName={payout.creator_name}
                         amount={payout.net_amount}
+                        codeRequired={codeRequired}
                     />
                 )}
             </TableCell>
@@ -156,7 +164,12 @@ function PayoutRow({ payout }: { payout: AdminPayout }) {
     );
 }
 
-export default function AdminPayoutsIndex({ payouts, filter, totals }: Props) {
+export default function AdminPayoutsIndex({
+    payouts,
+    filter,
+    code_required,
+    totals,
+}: Props) {
     return (
         <>
             <Head title="Payouts — Admin" />
@@ -222,7 +235,11 @@ export default function AdminPayoutsIndex({ payouts, filter, totals }: Props) {
                                 </TableRow>
                             )}
                             {payouts.data.map((payout) => (
-                                <PayoutRow key={payout.id} payout={payout} />
+                                <PayoutRow
+                                    key={payout.id}
+                                    payout={payout}
+                                    codeRequired={code_required}
+                                />
                             ))}
                         </TableBody>
                     </Table>

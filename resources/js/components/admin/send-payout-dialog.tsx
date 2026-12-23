@@ -50,6 +50,7 @@ type Props = {
     payoutId: string;
     creatorName: string;
     amount: string;
+    codeRequired: boolean;
 };
 
 /** Sends a pending payout, or retries a failed one, once the admin enters the code emailed to them. */
@@ -58,8 +59,9 @@ export function SendPayoutDialog({
     payoutId,
     creatorName,
     amount,
+    codeRequired,
 }: Props) {
-    const payout = useSendPayout(payoutId, action);
+    const payout = useSendPayout(payoutId, action, codeRequired);
     const copy = COPY[action];
     const Icon = copy.icon;
     const busy = payout.requesting || payout.sending;
@@ -92,44 +94,55 @@ export function SendPayoutDialog({
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="flex flex-col items-center gap-3 text-center text-sm">
-                        <p className="text-muted-foreground" role="status">
-                            {payout.requesting && 'Emailing you a code…'}
-                            {payout.codeSent &&
-                                'Enter the 6-digit code we emailed you.'}
-                        </p>
-                        <InputOTP
-                            aria-label="Confirmation code"
-                            maxLength={CODE_LENGTH}
-                            value={payout.code}
-                            onChange={payout.setCode}
-                            disabled={payout.sending}
-                            pattern={REGEXP_ONLY_DIGITS}
-                            autoFocus
-                        >
-                            <InputOTPGroup>
-                                {Array.from(
-                                    { length: CODE_LENGTH },
-                                    (_, index) => (
-                                        <InputOTPSlot
-                                            key={index}
-                                            index={index}
-                                        />
-                                    ),
-                                )}
-                            </InputOTPGroup>
-                        </InputOTP>
-                        <InputError message={payout.error} />
-                        <Button
-                            type="button"
-                            variant="link"
-                            size="sm"
-                            onClick={payout.requestCode}
-                            disabled={busy}
-                        >
-                            Email me a new code
-                        </Button>
-                    </div>
+                    {!codeRequired && (
+                        <div className="flex flex-col items-center gap-2 text-center text-sm">
+                            <p className="text-muted-foreground">
+                                Emailed code is turned off in this environment.
+                            </p>
+                            <InputError message={payout.error} />
+                        </div>
+                    )}
+
+                    {codeRequired && (
+                        <div className="flex flex-col items-center gap-3 text-center text-sm">
+                            <p className="text-muted-foreground" role="status">
+                                {payout.requesting && 'Emailing you a code…'}
+                                {payout.codeSent &&
+                                    'Enter the 6-digit code we emailed you.'}
+                            </p>
+                            <InputOTP
+                                aria-label="Confirmation code"
+                                maxLength={CODE_LENGTH}
+                                value={payout.code}
+                                onChange={payout.setCode}
+                                disabled={payout.sending}
+                                pattern={REGEXP_ONLY_DIGITS}
+                                autoFocus
+                            >
+                                <InputOTPGroup>
+                                    {Array.from(
+                                        { length: CODE_LENGTH },
+                                        (_, index) => (
+                                            <InputOTPSlot
+                                                key={index}
+                                                index={index}
+                                            />
+                                        ),
+                                    )}
+                                </InputOTPGroup>
+                            </InputOTP>
+                            <InputError message={payout.error} />
+                            <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                onClick={payout.requestCode}
+                                disabled={busy}
+                            >
+                                Email me a new code
+                            </Button>
+                        </div>
+                    )}
 
                     <DialogFooter>
                         <DialogClose asChild>
@@ -143,7 +156,11 @@ export function SendPayoutDialog({
                         </DialogClose>
                         <Button
                             type="submit"
-                            disabled={busy || payout.code.length < CODE_LENGTH}
+                            disabled={
+                                busy ||
+                                (codeRequired &&
+                                    payout.code.length < CODE_LENGTH)
+                            }
                         >
                             {payout.sending ? copy.busy : copy.submit}
                         </Button>
