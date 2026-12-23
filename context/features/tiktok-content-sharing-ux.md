@@ -93,6 +93,32 @@ generic creator-info error.
 - Tests: `TikTokPublishUxTest` (request body/header, reconnect message) and
   `TokenExchangeTest` (granted-scope parsing).
 
+## Fix — "TikTok posting failed" although the video was posted (2026-12-23)
+
+`PublishToTikTokJob` only accepted `PUBLISH_COMPLETE` **with** a
+`publicaly_available_post_id`. TikTok fills that in only for public posts after
+moderation; private posts (all an unaudited app can make) never get one. The job
+polled for 2 minutes, then marked the post `failed`, and **Try again** would post
+a duplicate.
+
+- `PUBLISH_COMPLETE` alone now counts as published. `TikTokPublishRecorder`
+  sets `publish_status = published`, stores the link when there is a video ID,
+  and moves the entry live. Pitch entries without a link stay approved, because
+  pitch payment needs the link (the creator adds it, or the follow-up finds it).
+- `ResolveTikTokPostJob` re-checks every 10 min for up to 6 tries when TikTok is
+  still processing, or published without an ID. It fills in `posted_url` (which
+  view sync needs) once the ID appears. It marks the post failed only if TikTok
+  says `FAILED`, or never confirms the post at all.
+- `fetchPublishStatus` checks TikTok's `error.code` and sends a JSON object body.
+  A failed or unreachable status check returns `UNKNOWN` (keep waiting) instead
+  of `FAILED`.
+- A post is marked failed only when the chunk upload fails or TikTok reports
+  `FAILED`. Problems moving the entry live after publishing are logged, not
+  turned into a failed upload.
+- No migrations, and no frontend change: the card already shows
+  "Your video is live on TikTok." when there is no link.
+- Tests: 8 new cases in `TikTokPublishUxTest`.
+
 ## Verification still needed
 
 - [ ] Real TikTok sandbox account: confirm `creator_info/query` response and that

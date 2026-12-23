@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Jobs\PublishToTikTokJob;
+use App\Jobs\ResolveTikTokPostJob;
 use App\Models\BrandProfile;
 use App\Models\Campaign;
 use App\Models\CreatorProfile;
@@ -11,10 +12,13 @@ use App\Models\Industry;
 use App\Models\Platform;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Support\FileUploader;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 
 uses(RefreshDatabase::class);
 
@@ -251,4 +255,181 @@ it('queues a post that satisfies every requirement', function () {
         ->assertJsonPath('publish_status', 'pending');
 
     Queue::assertPushed(PublishToTikTokJob::class);
+});
+
+/**
+ * An entry whose post has been handed to TikTok, run against the real
+ * status endpoint (faked) with the video upload itself faked too.
+ *
+ * @return array{entry: Entry, account: SocialAccount, platform: Platform}
+ */
+function pendingTikTokPost(string $type = 'contest'): array
+{
+    config(['social_oauth.tiktok.posting_stub_mode' => false]);
+    Storage::fake(FileUploader::disk());
+    Storage::disk(FileUploader::disk())->put('entries/videos/test.mp4', 'fake-video-bytes');
+    Sleep::fake();
+
+    ['user' => $user, 'entry' => $entry] = tiktokPostableEntry();
+    $entry->update(['type' => $type]);
+    $platform = Platform::where('slug', 'tiktok')->firstOrFail();
+
+    $entry->platforms()->updateExistingPivot($platform->id, [
+        'tiktok_publish_id' => 'pub_1',
+        'publish_status' => 'pending',
+    ]);
+
+    return [
+        'entry' => $entry,
+        'account' => $user->socialAccounts()->firstOrFail(),
+        'platform' => $platform,
+    ];
+}
+
+function tiktokStatus(string $status, array $postIds = [], ?string $failReason = null): array
+{
+    return [
+        'data' => array_filter([
+            'status' => $status,
+            'publicaly_available_post_id' => $postIds,
+            'fail_reason' => $failReason,
+        ], fn ($v) => $v !== null),
+        'error' => ['code' => 'ok', 'message' => ''],
+    ];
+}
+
+function runTikTokPublishJob(array $post): void
+{
+    app()->call([
+        new PublishToTikTokJob($post['entry']->id, $post['account']->id, 'pub_1', 'https://upload.tiktok.test/video', $post['platform']->id),
+        'handle',
+    ]);
+}
+
+function runTikTokResolveJob(array $post, int $attempt = 1): void
+{
+    app()->call([
+        new ResolveTikTokPostJob($post['entry']->id, $post['account']->id, 'pub_1', $post['platform']->id, $attempt),
+        'handle',
+    ]);
+}
+
+function tiktokPivot(array $post): object
+{
+    return $post['entry']->platforms()->where('platform_id', $post['platform']->id)->firstOrFail()->pivot;
+}
+
+it('marks a post published when TikTok completes it without a public video id', function () {
+    $post = pendingTikTokPost();
+
+    Http::fake([
+        'upload.tiktok.test/*' => Http::response(),
+        'open.tiktokapis.com/*' => Http::response(tiktokStatus('PUBLISH_COMPLETE')),
+    ]);
+
+    runTikTokPublishJob($post);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('published')
+        ->and($post['entry']->fresh()->status)->toBe('live');
+
+    Queue::assertPushed(ResolveTikTokPostJob::class);
+});
+
+it('stores the post link when TikTok reports a public video id', function () {
+    $post = pendingTikTokPost();
+
+    Http::fake([
+        'upload.tiktok.test/*' => Http::response(),
+        'open.tiktokapis.com/*' => Http::response(tiktokStatus('PUBLISH_COMPLETE', ['7300000000000000001'])),
+    ]);
+
+    runTikTokPublishJob($post);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('published')
+        ->and(tiktokPivot($post)->posted_url)->toBe('https://www.tiktok.com/@tiktok_creator/video/7300000000000000001')
+        ->and($post['entry']->fresh()->status)->toBe('live');
+
+    Queue::assertNotPushed(ResolveTikTokPostJob::class);
+});
+
+it('does not treat a failed status check as a failed post', function () {
+    $post = pendingTikTokPost();
+
+    Http::fake([
+        'upload.tiktok.test/*' => Http::response(),
+        'open.tiktokapis.com/*' => Http::sequence()
+            ->push(['error' => ['code' => 'internal_error', 'message' => 'oops']], 500)
+            ->push(tiktokStatus('PROCESSING_DOWNLOAD'))
+            ->push(tiktokStatus('PUBLISH_COMPLETE')),
+    ]);
+
+    runTikTokPublishJob($post);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('published');
+});
+
+it('marks the post failed when TikTok says publishing failed', function () {
+    $post = pendingTikTokPost();
+
+    Http::fake([
+        'upload.tiktok.test/*' => Http::response(),
+        'open.tiktokapis.com/*' => Http::response(tiktokStatus('FAILED', failReason: 'video_pull_failed')),
+    ]);
+
+    runTikTokPublishJob($post);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('failed')
+        ->and($post['entry']->fresh()->status)->toBe('approved');
+});
+
+it('does not move a pitch entry live without a post link', function () {
+    $post = pendingTikTokPost('pitch');
+
+    Http::fake([
+        'upload.tiktok.test/*' => Http::response(),
+        'open.tiktokapis.com/*' => Http::response(tiktokStatus('PUBLISH_COMPLETE')),
+    ]);
+
+    runTikTokPublishJob($post);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('published')
+        ->and($post['entry']->fresh()->status)->toBe('approved');
+});
+
+it('fills in the post link once a follow-up check finds it', function () {
+    $post = pendingTikTokPost();
+    $post['entry']->platforms()->updateExistingPivot($post['platform']->id, ['publish_status' => 'published']);
+
+    Http::fake(['open.tiktokapis.com/*' => Http::response(tiktokStatus('PUBLISH_COMPLETE', ['7300000000000000002']))]);
+
+    runTikTokResolveJob($post);
+
+    expect(tiktokPivot($post)->posted_url)->toBe('https://www.tiktok.com/@tiktok_creator/video/7300000000000000002')
+        ->and($post['entry']->fresh()->status)->toBe('live');
+
+    Queue::assertNotPushed(ResolveTikTokPostJob::class);
+});
+
+it('keeps following up while TikTok gives no answer', function () {
+    $post = pendingTikTokPost();
+    $post['entry']->platforms()->updateExistingPivot($post['platform']->id, ['publish_status' => 'processing']);
+
+    Http::fake(['open.tiktokapis.com/*' => Http::response(['error' => ['code' => 'internal_error']], 500)]);
+
+    runTikTokResolveJob($post);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('processing');
+    Queue::assertPushed(ResolveTikTokPostJob::class, fn ($job) => $job->attempt === 2);
+});
+
+it('stops following up a published post without failing it', function () {
+    $post = pendingTikTokPost();
+    $post['entry']->platforms()->updateExistingPivot($post['platform']->id, ['publish_status' => 'published']);
+
+    Http::fake(['open.tiktokapis.com/*' => Http::response(tiktokStatus('PUBLISH_COMPLETE'))]);
+
+    runTikTokResolveJob($post, ResolveTikTokPostJob::MAX_ATTEMPTS);
+
+    expect(tiktokPivot($post)->publish_status)->toBe('published');
+    Queue::assertNotPushed(ResolveTikTokPostJob::class);
 });
