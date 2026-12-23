@@ -350,7 +350,7 @@ final readonly class TikTokPostingService
 
         return [
             'status' => (string) ($data['status'] ?? 'UNKNOWN'),
-            'video_id' => ! empty($videoIds) ? (string) $videoIds[0] : null,
+            'video_id' => isset($videoIds[0]) && filled((string) $videoIds[0]) ? (string) $videoIds[0] : null,
             'fail_reason' => isset($data['fail_reason']) ? (string) $data['fail_reason'] : null,
         ];
     }

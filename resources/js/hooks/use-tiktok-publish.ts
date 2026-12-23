@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TikTokPostPayload, TikTokPublishStatus } from '@/types';
@@ -8,6 +9,8 @@ type PublishResponse = {
 };
 
 const POLL_INTERVAL_MS = 5000;
+
+const MAX_CONSECUTIVE_POLL_ERRORS = 5;
 
 function isInFlight(status: TikTokPublishStatus): boolean {
     return status === 'pending' || status === 'processing';
@@ -47,19 +50,40 @@ export function useTikTokPublish(
             return;
         }
 
+        // Processing can take a while, so ride out the odd network blip
+        // rather than freezing the spinner on the first failed check.
+        let consecutiveErrors = 0;
+
         pollRef.current = setInterval(async () => {
             try {
                 const res = await axios.get<PublishResponse>(
                     `/entries/${entryId}/publish/tiktok/status`,
                 );
+                consecutiveErrors = 0;
                 applyResponse(res.data);
             } catch {
-                stopPolling();
+                consecutiveErrors++;
+
+                if (consecutiveErrors >= MAX_CONSECUTIVE_POLL_ERRORS) {
+                    stopPolling();
+                }
             }
         }, POLL_INTERVAL_MS);
 
         return stopPolling;
     }, [status, entryId, applyResponse, stopPolling]);
+
+    // When a post finishes, the entry itself may have gone live — refresh it
+    // so the rest of the page (status badge, actions) catches up.
+    const previousStatus = useRef(status);
+
+    useEffect(() => {
+        if (isInFlight(previousStatus.current) && status === 'published') {
+            router.reload({ only: ['entry'] });
+        }
+
+        previousStatus.current = status;
+    }, [status]);
 
     const post = useCallback(
         async (payload: TikTokPostPayload) => {
