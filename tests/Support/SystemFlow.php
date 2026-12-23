@@ -65,6 +65,9 @@ final class SystemFlow
             'features.product_fulfillment' => false,
             'social_oauth.sync.enabled' => true,
             'social_oauth.sync.stub_mode' => false,
+            // The product ships TikTok-only, but the multi-platform sync and
+            // payout paths stay covered for when the others are switched on.
+            'social_oauth.enabled_platforms' => ['tiktok', 'instagram', 'youtube'],
             'billing.brand_plans.starter.stripe_monthly' => self::PLAN_PRICES['starter'],
             'billing.brand_plans.growth.stripe_monthly' => self::PLAN_PRICES['growth'],
             'billing.brand_plans.scale.stripe_monthly' => self::PLAN_PRICES['scale'],
