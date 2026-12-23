@@ -77,7 +77,11 @@ export default function CreatorEntryShow({ entry }: Props) {
     );
     const hasTikTokPostingScope =
         tiktokAccount?.scopes?.includes('video.publish') ?? false;
-    const showTikTokCard = canMarkLive && tiktokPlatform !== undefined;
+    // Keep the card after the entry goes live so the creator still sees the
+    // TikTok confirmation and link.
+    const showTikTokCard =
+        tiktokPlatform !== undefined &&
+        (canMarkLive || tiktokPlatform.pivot?.publish_status === 'published');
     const nonTiktokPlatforms = entry.platforms?.filter(
         (p) => p.slug !== 'tiktok',
     );
@@ -361,6 +365,7 @@ export default function CreatorEntryShow({ entry }: Props) {
                         {showTikTokCard && (
                             <TikTokPostingCard
                                 entry={entry}
+                                tiktokPlatformId={tiktokPlatform!.id}
                                 hasPostingScope={hasTikTokPostingScope}
                                 initialStatus={
                                     tiktokPlatform!.pivot?.publish_status ??

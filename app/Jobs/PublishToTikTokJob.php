@@ -86,25 +86,63 @@ final class PublishToTikTokJob implements ShouldQueue
         // (private posts, or public posts awaiting moderation): keep checking
         // in the background so the link and live status fill in later.
         if ($result['status'] !== 'PUBLISH_COMPLETE' || $result['video_id'] === null) {
-            ResolveTikTokPostJob::dispatch(
-                $this->entryId,
-                $this->socialAccountId,
-                $this->publishId,
-                $this->tiktokPlatformId,
-            )->delay(now()->addMinutes(ResolveTikTokPostJob::DELAY_MINUTES));
+            $this->handOffToFollowUp();
         }
     }
 
     /**
-     * Poll TikTok's status endpoint until publishing completes, fails, or
-     * we stop waiting. PUBLISH_COMPLETE is returned as soon as it is seen,
-     * with or without a video ID.
+     * The job died outside handle()'s own handling (timeout, worker crash,
+     * unexpected exception). Never leave the entry stuck on a spinner.
+     */
+    public function failed(?Throwable $e): void
+    {
+        $entry = Entry::find($this->entryId);
+        $pivot = $entry?->platforms()
+            ->where('platform_id', $this->tiktokPlatformId)
+            ->first()
+            ?->pivot;
+
+        if (! $entry || ! $pivot || $pivot->tiktok_publish_id !== $this->publishId) {
+            return;
+        }
+
+        Log::error('PublishToTikTokJob crashed', [
+            'entry_id' => $this->entryId,
+            'publish_status' => $pivot->publish_status,
+            'error' => $e?->getMessage(),
+        ]);
+
+        match ($pivot->publish_status) {
+            // The video reached TikTok — let the follow-up find out what happened.
+            'processing' => $this->handOffToFollowUp(),
+            // The upload never finished, so nothing was posted.
+            'pending' => $this->markFailed($entry, 'The upload to TikTok did not finish: '.($e?->getMessage() ?? 'unknown error')),
+            default => null,
+        };
+    }
+
+    private function handOffToFollowUp(): void
+    {
+        ResolveTikTokPostJob::schedule(
+            $this->entryId,
+            $this->socialAccountId,
+            $this->publishId,
+            $this->tiktokPlatformId,
+        );
+    }
+
+    /**
+     * Poll TikTok's status endpoint briefly. Most posts finish within this
+     * window; anything slower is handed to ResolveTikTokPostJob so this job
+     * stays well inside its timeout and the queue's retry_after.
+     * PUBLISH_COMPLETE is returned as soon as it is seen, with or without a
+     * video ID.
      *
      * @return array{status: string, video_id: string|null, fail_reason: string|null}
      */
     private function pollForCompletion(TikTokPostingService $postingService, SocialAccount $account): array
     {
-        $maxAttempts = 24; // 24 × 5s = 2 minutes
+        $maxAttempts = 6; // 6 × 5s = 30 seconds
         $delay = 5;
         $result = ['status' => 'UNKNOWN', 'video_id' => null, 'fail_reason' => null];
 
@@ -116,7 +154,9 @@ final class PublishToTikTokJob implements ShouldQueue
             }
 
             // PROCESSING_UPLOAD, PROCESSING_DOWNLOAD or a failed check — keep waiting
-            Sleep::for($delay)->seconds();
+            if ($i < $maxAttempts - 1) {
+                Sleep::for($delay)->seconds();
+            }
         }
 
         return $result;

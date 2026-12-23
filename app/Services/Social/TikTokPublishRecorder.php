@@ -41,7 +41,7 @@ final readonly class TikTokPublishRecorder
 
         $entry = $entry->fresh();
 
-        if (! in_array($entry->status, ['approved', 'won'], true)) {
+        if ($entry === null || ! in_array($entry->status, ['approved', 'won'], true)) {
             return;
         }
 

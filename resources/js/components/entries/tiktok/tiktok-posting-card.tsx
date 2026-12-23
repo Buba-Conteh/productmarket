@@ -6,6 +6,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { TikTokIcon } from '@/components/entries/tiktok/tiktok-icon';
+import { TikTokLinkForm } from '@/components/entries/tiktok/tiktok-link-form';
 import { TikTokPostForm } from '@/components/entries/tiktok/tiktok-post-form';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,6 +21,7 @@ import type { Entry, TikTokPublishStatus } from '@/types';
 
 type Props = {
     entry: Entry;
+    tiktokPlatformId: string;
     hasPostingScope: boolean;
     initialStatus: TikTokPublishStatus;
     initialPostedUrl: string | null;
@@ -27,6 +29,7 @@ type Props = {
 
 export function TikTokPostingCard({
     entry,
+    tiktokPlatformId,
     hasPostingScope,
     initialStatus,
     initialPostedUrl,
@@ -36,6 +39,12 @@ export function TikTokPostingCard({
         initialStatus,
         initialPostedUrl,
     );
+
+    // A pitch entry only goes live (and releases payment) with a post link;
+    // if TikTok has not given us one, the creator supplies it.
+    const needsLink =
+        entry.type === 'pitch' &&
+        (entry.status === 'approved' || entry.status === 'won');
 
     // No posting scope — prompt re-connect
     if (!hasPostingScope) {
@@ -82,9 +91,16 @@ export function TikTokPostingCard({
                             <ExternalLink className="size-3" />
                             View on TikTok
                         </a>
+                    ) : needsLink ? (
+                        <TikTokLinkForm
+                            entryId={entry.id}
+                            tiktokPlatformId={tiktokPlatformId}
+                        />
                     ) : (
                         <p className="text-sm text-green-700">
-                            Your video is live on TikTok.
+                            Your video has been posted to your TikTok account.
+                            The link will appear here once TikTok makes it
+                            available.
                         </p>
                     )}
                 </CardContent>
@@ -121,8 +137,8 @@ export function TikTokPostingCard({
                         TikTok posting failed
                     </CardTitle>
                     <CardDescription className="text-red-600">
-                        The upload did not complete. Check your internet
-                        connection and try again.
+                        TikTok could not publish this video. Check your TikTok
+                        app to make sure it was not posted, then try again.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
