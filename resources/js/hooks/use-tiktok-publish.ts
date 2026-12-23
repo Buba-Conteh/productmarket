@@ -25,16 +25,23 @@ export function useTikTokPublish(
     initialPostedUrl: string | null,
 ) {
     const [status, setStatus] = useState<TikTokPublishStatus>(initialStatus);
-    const [postedUrl, setPostedUrl] = useState<string | null>(initialPostedUrl);
+    const [polledUrl, setPolledUrl] = useState<string | null>(null);
     const [posting, setPosting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [pollStalled, setPollStalled] = useState(false);
+    const [pollEpoch, setPollEpoch] = useState(0);
     const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    // Derive the effective URL so an Inertia reload (for example after the
+    // creator submits a link via TikTokLinkForm) surfaces immediately.
+    const postedUrl = polledUrl ?? initialPostedUrl;
 
     const applyResponse = useCallback((data: PublishResponse) => {
         setStatus(data.publish_status);
+        setPollStalled(false);
 
         if (data.posted_url) {
-            setPostedUrl(data.posted_url);
+            setPolledUrl(data.posted_url);
         }
     }, []);
 
@@ -54,7 +61,7 @@ export function useTikTokPublish(
         // rather than freezing the spinner on the first failed check.
         let consecutiveErrors = 0;
 
-        pollRef.current = setInterval(async () => {
+        async function checkStatus() {
             try {
                 const res = await axios.get<PublishResponse>(
                     `/entries/${entryId}/publish/tiktok/status`,
@@ -66,12 +73,15 @@ export function useTikTokPublish(
 
                 if (consecutiveErrors >= MAX_CONSECUTIVE_POLL_ERRORS) {
                     stopPolling();
+                    setPollStalled(true);
                 }
             }
-        }, POLL_INTERVAL_MS);
+        }
+
+        pollRef.current = setInterval(checkStatus, POLL_INTERVAL_MS);
 
         return stopPolling;
-    }, [status, entryId, applyResponse, stopPolling]);
+    }, [status, entryId, pollEpoch, applyResponse, stopPolling]);
 
     // When a post finishes, the entry itself may have gone live — refresh it
     // so the rest of the page (status badge, actions) catches up.
@@ -89,6 +99,7 @@ export function useTikTokPublish(
         async (payload: TikTokPostPayload) => {
             setPosting(true);
             setError(null);
+            setPollStalled(false);
 
             try {
                 const res = await axios.post<PublishResponse>(
@@ -119,10 +130,25 @@ export function useTikTokPublish(
         [entryId, applyResponse],
     );
 
+    const retryPoll = useCallback(() => {
+        setPollStalled(false);
+        setPollEpoch((n) => n + 1);
+    }, []);
+
     const reset = useCallback(() => {
         setError(null);
+        setPollStalled(false);
         setStatus(null);
     }, []);
 
-    return { status, postedUrl, posting, error, post, reset };
+    return {
+        status,
+        postedUrl,
+        posting,
+        error,
+        pollStalled,
+        post,
+        retryPoll,
+        reset,
+    };
 }
