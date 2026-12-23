@@ -1,4 +1,4 @@
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, Clock, Loader2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { TikTokCommercialDisclosure } from '@/components/entries/tiktok/tiktok-commercial-disclosure';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -13,8 +13,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useTikTokCreatorInfo } from '@/hooks/use-tiktok-creator-info';
+import { cn } from '@/lib/utils';
 import type {
     TikTokCreatorInfo,
     TikTokPostPayload,
@@ -48,7 +50,7 @@ function PolicyLink({ href, children }: { href: string; children: string }) {
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="font-medium text-primary hover:underline"
+            className="font-medium text-primary underline-offset-2 hover:underline"
         >
             {children}
         </a>
@@ -61,6 +63,17 @@ function isTooLong(info: TikTokCreatorInfo): boolean {
         info.video_duration_sec !== null &&
         info.video_duration_sec > info.max_video_post_duration_sec
     );
+}
+
+function formatDurationLimit(seconds: number): string {
+    if (seconds >= 60) {
+        const mins = Math.floor(seconds / 60);
+        const rem = seconds % 60;
+
+        return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+    }
+
+    return `${seconds}s`;
 }
 
 export function TikTokPostForm({
@@ -91,9 +104,20 @@ export function TikTokPostForm({
 
     if (loading) {
         return (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                Loading your TikTok settings…
+            <div className="space-y-4">
+                <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/30 p-3">
+                    <Skeleton className="size-9 rounded-full" />
+                    <div className="space-y-1.5">
+                        <Skeleton className="h-3 w-16" />
+                        <Skeleton className="h-4 w-36" />
+                    </div>
+                </div>
+                <Skeleton className="h-24 w-full rounded-xl" />
+                <Skeleton className="h-10 w-full rounded-lg" />
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Loading your TikTok settings…
+                </div>
             </div>
         );
     }
@@ -112,9 +136,9 @@ export function TikTokPostForm({
                     size="sm"
                     variant="outline"
                     onClick={reload}
-                    className="gap-1"
+                    className="gap-1.5"
                 >
-                    <RefreshCw className="size-3" />
+                    <RefreshCw className="size-3.5" />
                     Try again
                 </Button>
             </div>
@@ -163,35 +187,52 @@ export function TikTokPostForm({
     }
 
     return (
-        <div className="space-y-4">
-            <div className="flex items-center gap-3">
-                <Avatar className="size-9">
-                    {info.avatar_url && <AvatarImage src={info.avatar_url} />}
-                    <AvatarFallback>
-                        {(info.nickname || info.username)
-                            .slice(0, 1)
-                            .toUpperCase()}
-                    </AvatarFallback>
-                </Avatar>
-                <div className="text-sm">
-                    <p className="text-xs text-muted-foreground">Posting to</p>
-                    <p className="font-medium">
-                        {info.nickname || info.username}
-                        {info.username && (
-                            <span className="ml-1 font-normal text-muted-foreground">
-                                @{info.username}
-                            </span>
+        <div className="space-y-5">
+            {/* Connected TikTok account summary */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/40 px-3.5 py-2.5">
+                <div className="flex items-center gap-3">
+                    <Avatar className="size-9 ring-1 ring-border">
+                        {info.avatar_url && (
+                            <AvatarImage src={info.avatar_url} />
                         )}
-                    </p>
+                        <AvatarFallback className="text-xs font-semibold">
+                            {(info.nickname || info.username)
+                                .slice(0, 1)
+                                .toUpperCase()}
+                        </AvatarFallback>
+                    </Avatar>
+                    <div className="text-sm">
+                        <p className="text-xs text-muted-foreground">
+                            Posting to
+                        </p>
+                        <p className="leading-snug font-medium">
+                            {info.nickname || info.username}
+                            {info.username && (
+                                <span className="ml-1.5 font-normal text-muted-foreground">
+                                    @{info.username}
+                                </span>
+                            )}
+                        </p>
+                    </div>
                 </div>
+                {info.max_video_post_duration_sec > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1 text-xs text-muted-foreground ring-1 ring-border">
+                        <Clock className="size-3" />
+                        Max{' '}
+                        {formatDurationLimit(info.max_video_post_duration_sec)}
+                    </span>
+                )}
             </div>
 
+            {/* Video preview (required before posting) */}
             {videoUrl && (
-                <video
-                    src={videoUrl}
-                    controls
-                    className="max-h-72 w-full rounded-lg bg-black"
-                />
+                <div className="overflow-hidden rounded-xl bg-zinc-950 ring-1 ring-border/70">
+                    <video
+                        src={videoUrl}
+                        controls
+                        className="mx-auto max-h-64 w-full object-contain"
+                    />
+                </div>
             )}
 
             {tooLong && (
@@ -212,8 +253,14 @@ export function TikTokPostForm({
                 </Alert>
             )}
 
+            {/* Caption / Title */}
             <div className="space-y-1.5">
-                <Label htmlFor="tiktok-caption">Title</Label>
+                <div className="flex items-center justify-between">
+                    <Label htmlFor="tiktok-caption">Title</Label>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                        {caption.length.toLocaleString()} / 2,200
+                    </span>
+                </div>
                 <Textarea
                     id="tiktok-caption"
                     value={caption}
@@ -222,11 +269,9 @@ export function TikTokPostForm({
                     rows={3}
                     placeholder="Add a title, hashtags or mentions…"
                 />
-                <p className="text-xs text-muted-foreground">
-                    {caption.length} / 2200
-                </p>
             </div>
 
+            {/* Privacy level */}
             <div className="space-y-1.5">
                 <Label htmlFor="tiktok-privacy">Who can view this video</Label>
                 <Select
@@ -258,9 +303,10 @@ export function TikTokPostForm({
                 )}
             </div>
 
+            {/* Interactions (opt-in) */}
             <div className="space-y-2">
                 <Label>Allow users to</Label>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                <div className="grid grid-cols-3 gap-2">
                     {[
                         {
                             id: 'comment',
@@ -283,29 +329,34 @@ export function TikTokPostForm({
                             set: setAllowStitch,
                             disabled: info.stitch_disabled,
                         },
-                    ].map((option) => (
-                        <div
-                            key={option.id}
-                            className="flex items-center gap-2"
-                        >
-                            <Checkbox
-                                id={`tiktok-allow-${option.id}`}
-                                checked={option.checked && !option.disabled}
-                                disabled={option.disabled}
-                                onCheckedChange={(v) => option.set(v === true)}
-                            />
-                            <Label
+                    ].map((option) => {
+                        const isChecked = option.checked && !option.disabled;
+
+                        return (
+                            <label
+                                key={option.id}
                                 htmlFor={`tiktok-allow-${option.id}`}
-                                className={
+                                className={cn(
+                                    'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors',
                                     option.disabled
-                                        ? 'text-muted-foreground'
-                                        : undefined
-                                }
+                                        ? 'cursor-not-allowed border-border/50 bg-muted/30 text-muted-foreground opacity-70'
+                                        : isChecked
+                                          ? 'cursor-pointer border-primary/40 bg-primary/5 font-medium'
+                                          : 'cursor-pointer border-border/80 bg-background hover:bg-muted/40',
+                                )}
                             >
-                                {option.label}
-                            </Label>
-                        </div>
-                    ))}
+                                <Checkbox
+                                    id={`tiktok-allow-${option.id}`}
+                                    checked={isChecked}
+                                    disabled={option.disabled}
+                                    onCheckedChange={(v) =>
+                                        option.set(v === true)
+                                    }
+                                />
+                                <span className="truncate">{option.label}</span>
+                            </label>
+                        );
+                    })}
                 </div>
                 {(info.comment_disabled ||
                     info.duet_disabled ||
@@ -317,6 +368,7 @@ export function TikTokPostForm({
                 )}
             </div>
 
+            {/* Commercial content disclosure */}
             <TikTokCommercialDisclosure
                 enabled={disclose}
                 yourBrand={yourBrand}
@@ -326,36 +378,46 @@ export function TikTokPostForm({
                 onBrandedContentChange={handleBrandedContent}
             />
 
-            <p className="text-xs text-muted-foreground">
-                By posting, you agree to TikTok's{' '}
-                {brandedContent && disclose && (
-                    <>
-                        <PolicyLink href={BRANDED_CONTENT_URL}>
-                            Branded Content Policy
-                        </PolicyLink>{' '}
-                        and{' '}
-                    </>
-                )}
-                <PolicyLink href={MUSIC_USAGE_URL}>
-                    Music Usage Confirmation
-                </PolicyLink>
-                .
-            </p>
+            {/* Compliance declaration & submit */}
+            <div className="space-y-3 border-t border-border/70 pt-4">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                    By posting, you agree to TikTok's{' '}
+                    {brandedContent && disclose && (
+                        <>
+                            <PolicyLink href={BRANDED_CONTENT_URL}>
+                                Branded Content Policy
+                            </PolicyLink>{' '}
+                            and{' '}
+                        </>
+                    )}
+                    <PolicyLink href={MUSIC_USAGE_URL}>
+                        Music Usage Confirmation
+                    </PolicyLink>
+                    .
+                </p>
 
-            <Button
-                onClick={submit}
-                disabled={!canPost}
-                className="w-full gap-2"
-            >
-                {posting ? (
-                    <>
-                        <Loader2 className="size-4 animate-spin" />
-                        Starting upload…
-                    </>
-                ) : (
-                    'Post to TikTok'
+                <Button
+                    onClick={submit}
+                    disabled={!canPost}
+                    size="lg"
+                    className="w-full gap-2"
+                >
+                    {posting ? (
+                        <>
+                            <Loader2 className="size-4 animate-spin" />
+                            Starting upload…
+                        </>
+                    ) : (
+                        'Post to TikTok'
+                    )}
+                </Button>
+
+                {!posting && !tooLong && privacy === '' && (
+                    <p className="text-center text-xs text-muted-foreground">
+                        Select who can view this video to enable posting.
+                    </p>
                 )}
-            </Button>
+            </div>
         </div>
     );
 }

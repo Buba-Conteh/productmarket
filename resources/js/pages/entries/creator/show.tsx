@@ -1,73 +1,32 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import {
-    AlertCircle,
     ArrowLeft,
-    Calendar,
-    CheckCircle2,
     DollarSign,
-    ExternalLink,
     Eye,
-    FileVideo,
     Globe,
-    Trophy,
-    XCircle,
+    MessageCircle,
+    TrendingUp,
+    Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
+import { EntryContentCard } from '@/components/entries/creator/entry-content-card';
+import { EntryLifecycleStepper } from '@/components/entries/creator/entry-lifecycle-stepper';
+import { EntrySidebar } from '@/components/entries/creator/entry-sidebar';
+import { EntryStatusBanner } from '@/components/entries/creator/entry-status-banner';
+import { ManualPublishCard } from '@/components/entries/creator/manual-publish-card';
 import { EntryStatusBadge } from '@/components/entries/entry-status-badge';
 import { TikTokPostingCard } from '@/components/entries/tiktok/tiktok-posting-card';
-import InputError from '@/components/input-error';
+import { FlashAlert } from '@/components/shared/flash-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatCompactNumber, formatUsd } from '@/lib/format';
 import type { Entry } from '@/types';
 
 type Props = {
     entry: Entry;
 };
 
-function formatDate(date: string | null): string {
-    if (!date) {
-        return '-';
-    }
-
-    return new Date(date).toLocaleDateString('en-US', {
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-    });
-}
-
-function formatCurrency(value: string | number | null | undefined): string {
-    if (value === null || value === undefined) {
-        return '$0';
-    }
-
-    return `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
-}
-
-// ---------------------------------------------------------------------------
-// Main page component
-// ---------------------------------------------------------------------------
-
 export default function CreatorEntryShow({ entry }: Props) {
-    const { props } = usePage();
-    const flash = (props as { flash?: { success?: string; error?: string } })
-        .flash;
-    const errors = (props as { errors?: Record<string, string> }).errors ?? {};
-
-    const [platformUrls, setPlatformUrls] = useState<Record<string, string>>(
-        {},
-    );
-    const [marking, setMarking] = useState(false);
-
     const canMarkLive = entry.status === 'approved' || entry.status === 'won';
 
     // TikTok posting helpers
@@ -82,46 +41,66 @@ export default function CreatorEntryShow({ entry }: Props) {
     const showTikTokCard =
         tiktokPlatform !== undefined &&
         (canMarkLive || tiktokPlatform.pivot?.publish_status === 'published');
-    const nonTiktokPlatforms = entry.platforms?.filter(
-        (p) => p.slug !== 'tiktok',
-    );
+    const nonTiktokPlatforms =
+        entry.platforms?.filter((p) => p.slug !== 'tiktok') ?? [];
+    const showManualPublish = canMarkLive && nonTiktokPlatforms.length > 0;
 
-    function markLive() {
-        setMarking(true);
-        router.post(
-            `/entries/${entry.id}/live`,
-            { platform_urls: platformUrls },
-            { onFinish: () => setMarking(false) },
-        );
-    }
+    // Live performance summary metrics
+    const totalViews =
+        entry.platforms?.reduce(
+            (sum, p) => sum + (p.pivot?.verified_view_count ?? 0),
+            0,
+        ) ?? 0;
+    const totalComments =
+        entry.platforms?.reduce(
+            (sum, p) => sum + (p.pivot?.comment_count ?? 0),
+            0,
+        ) ?? 0;
+    const totalPayouts =
+        entry.payouts?.reduce((sum, p) => sum + Number(p.net_amount), 0) ?? 0;
+    const postedPlatformCount =
+        entry.platforms?.filter(
+            (p) =>
+                Boolean(p.pivot?.posted_url) ||
+                p.pivot?.publish_status === 'published',
+        ).length ?? 0;
+    const totalPlatformCount = entry.platforms?.length ?? 0;
 
-    const pendingEdits = entry.edit_requests?.filter(
-        (er) => er.status === 'pending',
+    const publishingSection = (
+        <>
+            {showTikTokCard && (
+                <TikTokPostingCard
+                    entry={entry}
+                    tiktokPlatformId={tiktokPlatform!.id}
+                    hasPostingScope={hasTikTokPostingScope}
+                    initialStatus={
+                        tiktokPlatform!.pivot?.publish_status ?? null
+                    }
+                    initialPostedUrl={tiktokPlatform!.pivot?.posted_url ?? null}
+                />
+            )}
+
+            {showManualPublish && (
+                <ManualPublishCard
+                    entry={entry}
+                    platforms={nonTiktokPlatforms}
+                />
+            )}
+        </>
     );
 
     return (
         <>
             <Head title={`Entry — ${entry.campaign?.title ?? 'Entry'}`} />
 
-            <div className="mx-auto max-w-4xl px-4 py-6">
-                {flash?.success && (
-                    <div className="mb-4 flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-700">
-                        <CheckCircle2 className="size-4 shrink-0" />
-                        {flash.success}
-                    </div>
-                )}
-                {flash?.error && (
-                    <div className="mb-4 flex items-center gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                        <AlertCircle className="size-4 shrink-0" />
-                        {flash.error}
-                    </div>
-                )}
+            <div className="mx-auto max-w-5xl px-4 py-6">
+                <FlashAlert />
 
                 <Button
                     variant="ghost"
                     size="sm"
                     asChild
-                    className="mb-4 gap-1"
+                    className="mb-4 -ml-2 gap-1.5 text-muted-foreground hover:text-foreground"
                 >
                     <Link href="/entries">
                         <ArrowLeft className="size-4" />
@@ -129,28 +108,30 @@ export default function CreatorEntryShow({ entry }: Props) {
                     </Link>
                 </Button>
 
-                {/* Header */}
-                <div className="mb-6 flex items-start justify-between gap-4">
-                    <div className="space-y-2">
+                {/* Page header */}
+                <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-2">
                         <h1 className="text-2xl font-semibold tracking-tight">
                             {entry.campaign?.title ?? 'Entry'}
                         </h1>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <EntryStatusBadge status={entry.status} size="md" />
                             <Badge variant="outline" className="capitalize">
                                 {entry.type}
                             </Badge>
-                            <EntryStatusBadge status={entry.status} />
                             {entry.campaign?.brand && (
                                 <span className="text-sm text-muted-foreground">
-                                    by {entry.campaign.brand.company_name}
+                                    by{' '}
+                                    <span className="font-medium text-foreground">
+                                        {entry.campaign.brand.company_name}
+                                    </span>
                                 </span>
                             )}
                         </div>
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex shrink-0 gap-2">
-                        {entry.status === 'draft' && (
+                    {entry.status === 'draft' && (
+                        <div className="flex shrink-0 gap-2">
                             <Button size="sm" asChild>
                                 <Link
                                     href={`/discover/${entry.campaign_id}/entry`}
@@ -158,165 +139,117 @@ export default function CreatorEntryShow({ entry }: Props) {
                                     Continue editing
                                 </Link>
                             </Button>
-                        )}
-                    </div>
+                        </div>
+                    )}
                 </div>
 
-                {/* Edit request notice */}
-                {pendingEdits && pendingEdits.length > 0 && (
-                    <Card className="mb-6 border-orange-200 bg-orange-50">
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-base text-orange-700">
-                                Edit requested by brand
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            {pendingEdits.map((er) => (
-                                <p
-                                    key={er.id}
-                                    className="text-sm text-orange-700"
-                                >
-                                    {er.notes}
-                                </p>
-                            ))}
-                            <Button size="sm" asChild className="mt-2">
-                                <Link
-                                    href={`/discover/${entry.campaign_id}/entry`}
-                                >
-                                    Edit and resubmit
-                                </Link>
-                            </Button>
-                        </CardContent>
-                    </Card>
+                {/* Lifecycle stepper */}
+                <EntryLifecycleStepper entry={entry} />
+
+                {/* Status notices (edit request, rejection, win) */}
+                <EntryStatusBanner entry={entry} />
+
+                {/* Live performance summary strip */}
+                {entry.status === 'live' && (
+                    <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border/80 bg-border sm:grid-cols-4">
+                        <div className="flex flex-col gap-1 bg-card p-4">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <Eye className="size-3.5" />
+                                Verified views
+                            </span>
+                            <span className="text-xl font-semibold tracking-tight tabular-nums">
+                                {formatCompactNumber(totalViews)}
+                            </span>
+                        </div>
+                        <div className="flex flex-col gap-1 bg-card p-4">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <MessageCircle className="size-3.5" />
+                                Comments
+                            </span>
+                            <span className="text-xl font-semibold tracking-tight tabular-nums">
+                                {formatCompactNumber(totalComments)}
+                            </span>
+                        </div>
+                        <div className="flex flex-col gap-1 bg-card p-4">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <Wallet className="size-3.5" />
+                                Payouts
+                            </span>
+                            <span className="text-xl font-semibold tracking-tight tabular-nums">
+                                {formatUsd(totalPayouts)}
+                            </span>
+                        </div>
+                        <div className="flex flex-col gap-1 bg-card p-4">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <Globe className="size-3.5" />
+                                Platforms posted
+                            </span>
+                            <span className="text-xl font-semibold tracking-tight tabular-nums">
+                                {postedPlatformCount}
+                                {totalPlatformCount > 0 && (
+                                    <span className="text-sm font-normal text-muted-foreground">
+                                        {' '}
+                                        / {totalPlatformCount}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                    </div>
                 )}
 
-                {/* Rejection notice */}
-                {entry.status === 'rejected' && entry.rejection_reason && (
-                    <Card className="mb-6 border-red-200 bg-red-50">
-                        <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-base text-red-700">
-                                <XCircle className="size-4" />
-                                Rejected
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-sm text-red-700">
-                                {entry.rejection_reason}
-                            </p>
-                        </CardContent>
-                    </Card>
-                )}
+                <div className="grid gap-6 lg:grid-cols-12">
+                    {/* Main column */}
+                    <div className="space-y-6 lg:col-span-8">
+                        {/* Surface publishing actions first when ready to go live */}
+                        {canMarkLive && publishingSection}
 
-                {/* Won notice */}
-                {entry.status === 'won' && (
-                    <Card className="mb-6 border-purple-200 bg-purple-50">
-                        <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-base text-purple-700">
-                                <Trophy className="size-4" />
-                                You won!
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-sm text-purple-700">
-                                Congratulations! Post your content and mark it
-                                as live to receive your payout.
-                            </p>
-                        </CardContent>
-                    </Card>
-                )}
+                        <EntryContentCard entry={entry} />
 
-                <div className="grid gap-6 lg:grid-cols-3">
-                    <div className="space-y-6 lg:col-span-2">
-                        {/* Video/Content */}
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                    <FileVideo className="size-4" />
-                                    Content
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                {entry.video_full_url && (
-                                    <video
-                                        src={entry.video_full_url}
-                                        controls
-                                        className="aspect-video w-full rounded-lg bg-black"
-                                    />
-                                )}
-                                {entry.caption && (
-                                    <div>
-                                        <span className="text-sm text-muted-foreground">
-                                            Caption
-                                        </span>
-                                        <p className="mt-1 text-sm">
-                                            {entry.caption}
-                                        </p>
-                                    </div>
-                                )}
-                                {entry.tags && entry.tags.length > 0 && (
-                                    <div className="flex flex-wrap gap-1">
-                                        {entry.tags.map((t, i) => (
-                                            <Badge
-                                                key={i}
-                                                variant="secondary"
-                                                className="text-xs"
-                                            >
-                                                {t}
-                                            </Badge>
-                                        ))}
-                                    </div>
-                                )}
-                                {entry.content_type && (
-                                    <div className="text-sm">
-                                        <span className="text-muted-foreground">
-                                            Content type:{' '}
-                                        </span>
-                                        {entry.content_type.name}
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
+                        {/* Keep TikTok confirmation visible alongside live content */}
+                        {!canMarkLive && publishingSection}
 
                         {/* Pitch details */}
                         {entry.pitch_details && (
-                            <Card>
-                                <CardHeader>
+                            <Card className="rounded-2xl">
+                                <CardHeader className="pb-3">
                                     <CardTitle className="flex items-center gap-2 text-base">
-                                        <DollarSign className="size-4" />
+                                        <DollarSign className="size-4 text-muted-foreground" />
                                         Pitch details
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent className="space-y-3">
-                                    <div className="flex justify-between text-sm">
-                                        <span className="text-muted-foreground">
-                                            Proposed bid
-                                        </span>
-                                        <span className="font-medium">
-                                            {formatCurrency(
-                                                entry.pitch_details
-                                                    .proposed_bid,
-                                            )}
-                                        </span>
-                                    </div>
-                                    {entry.pitch_details.accepted_bid && (
-                                        <div className="flex justify-between text-sm">
-                                            <span className="text-muted-foreground">
-                                                Accepted bid
-                                            </span>
-                                            <span className="font-semibold text-green-600">
-                                                {formatCurrency(
+                                <CardContent className="space-y-4">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="rounded-xl border border-border/70 bg-muted/25 p-3">
+                                            <p className="text-xs text-muted-foreground">
+                                                Proposed bid
+                                            </p>
+                                            <p className="mt-0.5 text-lg font-semibold tabular-nums">
+                                                {formatUsd(
                                                     entry.pitch_details
-                                                        .accepted_bid,
+                                                        .proposed_bid,
                                                 )}
-                                            </span>
+                                            </p>
                                         </div>
-                                    )}
+                                        {entry.pitch_details.accepted_bid && (
+                                            <div className="rounded-xl bg-emerald-500/10 p-3 ring-1 ring-emerald-500/20 ring-inset">
+                                                <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                                                    Accepted bid
+                                                </p>
+                                                <p className="mt-0.5 text-lg font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">
+                                                    {formatUsd(
+                                                        entry.pitch_details
+                                                            .accepted_bid,
+                                                    )}
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
                                     {entry.pitch_details.pitch && (
-                                        <div>
-                                            <span className="text-sm text-muted-foreground">
+                                        <div className="space-y-1">
+                                            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                                 Your pitch
-                                            </span>
-                                            <p className="mt-1 text-sm">
+                                            </p>
+                                            <p className="text-sm leading-relaxed whitespace-pre-line text-foreground">
                                                 {entry.pitch_details.pitch}
                                             </p>
                                         </div>
@@ -328,296 +261,42 @@ export default function CreatorEntryShow({ entry }: Props) {
                         {/* Ripple earnings */}
                         {entry.ripple_earnings &&
                             entry.ripple_earnings.length > 0 && (
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="text-base">
+                                <Card className="rounded-2xl">
+                                    <CardHeader className="pb-3">
+                                        <CardTitle className="flex items-center gap-2 text-base">
+                                            <TrendingUp className="size-4 text-muted-foreground" />
                                             Ripple earnings
                                         </CardTitle>
                                     </CardHeader>
-                                    <CardContent>
-                                        <div className="space-y-2">
-                                            {entry.ripple_earnings.map(
-                                                (earning) => (
-                                                    <div
-                                                        key={earning.id}
-                                                        className="flex items-center justify-between text-sm"
-                                                    >
-                                                        <span className="text-muted-foreground">
-                                                            {earning.type ===
-                                                            'initial_fee'
-                                                                ? 'Initial fee'
-                                                                : `Milestone #${earning.milestone_number}`}
-                                                        </span>
-                                                        <span className="font-medium">
-                                                            {formatCurrency(
-                                                                earning.amount,
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                ),
-                                            )}
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            )}
-
-                        {/* TikTok direct posting card */}
-                        {showTikTokCard && (
-                            <TikTokPostingCard
-                                entry={entry}
-                                tiktokPlatformId={tiktokPlatform!.id}
-                                hasPostingScope={hasTikTokPostingScope}
-                                initialStatus={
-                                    tiktokPlatform!.pivot?.publish_status ??
-                                    null
-                                }
-                                initialPostedUrl={
-                                    tiktokPlatform!.pivot?.posted_url ?? null
-                                }
-                            />
-                        )}
-
-                        {/* Mark as live — non-TikTok platforms */}
-                        {canMarkLive &&
-                            (nonTiktokPlatforms?.length ?? 0) > 0 && (
-                                <Card className="border-green-200 bg-green-50/50">
-                                    <CardHeader>
-                                        <CardTitle className="text-base">
-                                            Post your content
-                                        </CardTitle>
-                                        <CardDescription>
-                                            Post the video on the required
-                                            platform(s), then paste the video
-                                            URL(s) below. Your payment will be
-                                            released as soon as you submit.
-                                        </CardDescription>
-                                    </CardHeader>
-                                    <CardContent className="space-y-4">
-                                        {entry.type === 'pitch' &&
-                                            entry.pitch_details
-                                                ?.accepted_bid && (
-                                                <div className="flex items-center gap-2 rounded-lg border border-green-300 bg-green-100 px-3 py-2 text-sm text-green-800">
-                                                    <DollarSign className="size-4 shrink-0" />
-                                                    <span>
-                                                        Your payout of{' '}
-                                                        <strong>
-                                                            {formatCurrency(
-                                                                entry
-                                                                    .pitch_details
-                                                                    .accepted_bid,
-                                                            )}
-                                                        </strong>{' '}
-                                                        will be released
-                                                        automatically when you
-                                                        mark as live.
+                                    <CardContent className="space-y-2">
+                                        {entry.ripple_earnings.map(
+                                            (earning) => (
+                                                <div
+                                                    key={earning.id}
+                                                    className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5 text-sm"
+                                                >
+                                                    <span className="text-muted-foreground">
+                                                        {earning.type ===
+                                                        'initial_fee'
+                                                            ? 'Initial fee'
+                                                            : `Milestone #${earning.milestone_number}`}
+                                                    </span>
+                                                    <span className="font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+                                                        {formatUsd(
+                                                            earning.amount,
+                                                        )}
                                                     </span>
                                                 </div>
-                                            )}
-                                        {nonTiktokPlatforms?.map((p) => (
-                                            <div
-                                                key={p.id}
-                                                className="space-y-1"
-                                            >
-                                                <Label>
-                                                    {p.name} video URL
-                                                </Label>
-                                                <Input
-                                                    value={
-                                                        platformUrls[p.id] ?? ''
-                                                    }
-                                                    onChange={(e) =>
-                                                        setPlatformUrls(
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                [p.id]: e.target
-                                                                    .value,
-                                                            }),
-                                                        )
-                                                    }
-                                                    placeholder={`https://${p.slug}.com/...`}
-                                                />
-                                            </div>
-                                        ))}
-                                        <InputError
-                                            message={errors.platform_urls}
-                                        />
-                                        <Button
-                                            onClick={markLive}
-                                            disabled={marking}
-                                            className="gap-2"
-                                        >
-                                            <Globe className="size-4" />
-                                            {marking
-                                                ? 'Submitting...'
-                                                : 'Mark as live & release payment'}
-                                        </Button>
+                                            ),
+                                        )}
                                     </CardContent>
                                 </Card>
                             )}
                     </div>
 
-                    {/* Sidebar */}
-                    <div className="space-y-4">
-                        <Card>
-                            <CardHeader className="pb-3">
-                                <CardTitle className="text-base">
-                                    Details
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="flex items-center gap-2 text-muted-foreground">
-                                        <Calendar className="size-4" />
-                                        Submitted
-                                    </span>
-                                    <span className="font-medium">
-                                        {formatDate(entry.submitted_at)}
-                                    </span>
-                                </div>
-                                {entry.approved_at && (
-                                    <div className="flex items-center justify-between text-sm">
-                                        <span className="flex items-center gap-2 text-muted-foreground">
-                                            <CheckCircle2 className="size-4" />
-                                            Approved
-                                        </span>
-                                        <span className="font-medium">
-                                            {formatDate(entry.approved_at)}
-                                        </span>
-                                    </div>
-                                )}
-                                {entry.live_at && (
-                                    <div className="flex items-center justify-between text-sm">
-                                        <span className="flex items-center gap-2 text-muted-foreground">
-                                            <Globe className="size-4" />
-                                            Live since
-                                        </span>
-                                        <span className="font-medium">
-                                            {formatDate(entry.live_at)}
-                                        </span>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-
-                        {/* Platforms & views */}
-                        {entry.platforms && entry.platforms.length > 0 && (
-                            <Card>
-                                <CardHeader className="pb-3">
-                                    <CardTitle className="text-base">
-                                        Platforms
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="space-y-2">
-                                    {entry.platforms.map((p) => (
-                                        <div
-                                            key={p.id}
-                                            className="flex items-center justify-between text-sm"
-                                        >
-                                            <span>{p.name}</span>
-                                            <div className="flex items-center gap-2">
-                                                {p.pivot
-                                                    ?.verified_view_count ? (
-                                                    <span className="flex items-center gap-1 font-medium">
-                                                        <Eye className="size-3" />
-                                                        {Number(
-                                                            p.pivot
-                                                                .verified_view_count,
-                                                        ).toLocaleString()}
-                                                    </span>
-                                                ) : null}
-                                                {p.pivot?.posted_url && (
-                                                    <a
-                                                        href={
-                                                            p.pivot.posted_url
-                                                        }
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                    >
-                                                        <ExternalLink className="size-3 text-primary" />
-                                                    </a>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </CardContent>
-                            </Card>
-                        )}
-
-                        {/* Payouts */}
-                        {entry.payouts && entry.payouts.length > 0 && (
-                            <Card>
-                                <CardHeader className="pb-3">
-                                    <CardTitle className="text-base">
-                                        Payouts
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="space-y-2">
-                                    {entry.payouts.map((p) => (
-                                        <div
-                                            key={p.id}
-                                            className="flex items-center justify-between text-sm"
-                                        >
-                                            <span className="text-muted-foreground capitalize">
-                                                {p.payout_type.replace(
-                                                    /_/g,
-                                                    ' ',
-                                                )}
-                                            </span>
-                                            <div className="text-right">
-                                                <span className="font-medium">
-                                                    {formatCurrency(
-                                                        p.net_amount,
-                                                    )}
-                                                </span>
-                                                <Badge
-                                                    variant="outline"
-                                                    className="ml-2 text-xs capitalize"
-                                                >
-                                                    {p.status}
-                                                </Badge>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </CardContent>
-                            </Card>
-                        )}
-
-                        {/* Edit request history */}
-                        {entry.edit_requests &&
-                            entry.edit_requests.length > 0 && (
-                                <Card>
-                                    <CardHeader className="pb-3">
-                                        <CardTitle className="text-base">
-                                            Edit requests
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="space-y-3">
-                                        {entry.edit_requests.map((er) => (
-                                            <div
-                                                key={er.id}
-                                                className="text-sm"
-                                            >
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-xs text-muted-foreground">
-                                                        {formatDate(
-                                                            er.created_at,
-                                                        )}
-                                                    </span>
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="text-xs capitalize"
-                                                    >
-                                                        {er.status}
-                                                    </Badge>
-                                                </div>
-                                                <p className="mt-1">
-                                                    {er.notes}
-                                                </p>
-                                            </div>
-                                        ))}
-                                    </CardContent>
-                                </Card>
-                            )}
+                    {/* Sticky sidebar */}
+                    <div className="lg:col-span-4">
+                        <EntrySidebar entry={entry} />
                     </div>
                 </div>
             </div>
