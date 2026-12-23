@@ -38,4 +38,19 @@ return [
 
     'deadline_enforcement' => (bool) env('FEATURE_DEADLINE_ENFORCEMENT', false),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Referrals
+    |--------------------------------------------------------------------------
+    |
+    | The referral programme (see context/features/referrals-toggle.md). Set
+    | FEATURE_REFERRALS=false to switch it off: the Referrals page and nav link
+    | are hidden, ?ref= links are ignored, new signups are not linked to a
+    | referrer, and no referral bonus or brand credit is given. Referrals made
+    | before stay as they are, and past bonuses still show in earnings.
+    |
+    */
+
+    'referrals' => (bool) env('FEATURE_REFERRALS', true),
+
 ];

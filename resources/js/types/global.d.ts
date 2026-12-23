@@ -14,6 +14,9 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             unreadNotifications: number;
             pendingWinnerSelection?: PendingWinnerSelection | null;
+            features: {
+                referrals: boolean;
+            };
             flash: {
                 success?: string | null;
                 error?: string | null;

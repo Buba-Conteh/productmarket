@@ -20,7 +20,8 @@ final class CaptureReferralCode
         $code = $request->query('ref');
 
         if (
-            $request->isMethod('GET')
+            ReferralService::enabled()
+            && $request->isMethod('GET')
             && is_string($code)
             && preg_match('/^[A-Za-z0-9]{4,32}$/', $code) === 1
             && ! $request->user()
