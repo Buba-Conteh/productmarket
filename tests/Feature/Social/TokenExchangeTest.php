@@ -81,3 +81,27 @@ test('a success response whose error field is ok is not treated as a failure', f
 
     expect($tokens->accessToken)->toBe('tt-access');
 });
+
+test('the scopes TikTok actually granted are read from the token response', function () {
+    Http::fake([
+        'open.tiktokapis.com/v2/oauth/token/' => Http::response([
+            'access_token' => 'tt-access',
+            'expires_in' => 86400,
+            'scope' => 'user.info.basic,video.list',
+        ]),
+    ]);
+
+    $tokens = app(PlatformProviderFactory::class)->make('tiktok')->exchangeCodeForToken('auth-code');
+
+    expect($tokens->scopes)->toBe(['user.info.basic', 'video.list']);
+});
+
+test('scopes stay null when the token response does not report them', function () {
+    Http::fake([
+        'open.tiktokapis.com/v2/oauth/token/' => Http::response(['access_token' => 'tt-access']),
+    ]);
+
+    $tokens = app(PlatformProviderFactory::class)->make('tiktok')->exchangeCodeForToken('auth-code');
+
+    expect($tokens->scopes)->toBeNull();
+});

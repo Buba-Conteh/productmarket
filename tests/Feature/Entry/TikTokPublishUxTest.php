@@ -13,6 +13,7 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
@@ -127,6 +128,49 @@ it('returns the creator posting settings for the post form', function () {
             'stitch_disabled',
             'max_video_post_duration_sec',
         ]);
+});
+
+it('queries TikTok creator info with a JSON object body', function () {
+    config(['social_oauth.tiktok.posting_stub_mode' => false]);
+    ['user' => $user, 'entry' => $entry] = tiktokPostableEntry();
+
+    Http::fake([
+        'open.tiktokapis.com/v2/post/publish/creator_info/query/*' => Http::response([
+            'data' => [
+                'creator_nickname' => 'Real Creator',
+                'creator_username' => 'real_creator',
+                'privacy_level_options' => ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'],
+                'max_video_post_duration_sec' => 300,
+            ],
+            'error' => ['code' => 'ok', 'message' => ''],
+        ]),
+    ]);
+
+    $this->actingAs($user)
+        ->getJson("/entries/{$entry->id}/publish/tiktok/creator-info")
+        ->assertOk()
+        ->assertJsonPath('username', 'real_creator')
+        ->assertJsonPath('privacy_level_options', ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']);
+
+    Http::assertSent(fn ($request) => $request->body() === '{}'
+        && str_contains($request->header('Content-Type')[0] ?? '', 'charset=UTF-8'));
+});
+
+it('asks the creator to reconnect when TikTok has not granted posting', function () {
+    config(['social_oauth.tiktok.posting_stub_mode' => false]);
+    ['user' => $user, 'entry' => $entry] = tiktokPostableEntry();
+
+    Http::fake([
+        'open.tiktokapis.com/*' => Http::response([
+            'data' => [],
+            'error' => ['code' => 'scope_not_authorized', 'message' => 'scope missing'],
+        ], 401),
+    ]);
+
+    $this->actingAs($user)
+        ->getJson("/entries/{$entry->id}/publish/tiktok/creator-info")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', fn (string $message) => str_contains($message, 'reconnect your TikTok account'));
 });
 
 it('does not expose creator info to someone who does not own the entry', function () {
