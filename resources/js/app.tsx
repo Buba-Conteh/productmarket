@@ -33,6 +33,7 @@ createInertiaApp({
             case name.startsWith('onboarding/'):
                 return OnboardingLayout;
             case name.startsWith('admin/'):
+            case name === 'analytics/admin':
                 return undefined;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];

@@ -1,26 +1,30 @@
-# Current Feature — Emailed Code for Manual Payouts
+# Current Feature — Admin Platform Earnings
 
-**Status:** 🟡 On `staging`, awaiting verification (see context/features/admin-send-payout.md)
-**Branch:** `feature/payout-send-code`, then `fix/payout-security-gaps` (from `staging`)
+**Status:** 🟡 On `staging`, awaiting verification (see context/features/platform-earnings.md)
+**Branch:** `feature/platform-earnings` (from `staging`)
 
 ## Goals
 
-1. Clicking **Send now** on `/admin/payouts` emails the admin a 6-digit code.
-2. The payout is only sent once the admin enters that code.
-3. A code works once, expires, and is tied to one admin and one payout.
-4. **Retry** on a failed payout needs a code too.
-5. An admin must enter their password to change their email.
+1. Add a **Platform Earnings** page (`/admin/earnings`) in the admin sidebar.
+2. Show summary cards: total earned, commission (paid / still owed), subscription revenue actually collected from Stripe invoices, referral bonuses paid out (platform cost), and net earnings.
+3. Show **Earnings by Month** chart comparing commission and collected subscriptions.
+4. Show a filterable, paginated **Payout Fee Ledger** listing campaign, creator, gross amount, platform fee, status, and date.
+5. Show the live **Stripe Balance** (available and pending) of the platform account, cached briefly with a manual refresh action and graceful fallback when Stripe is unavailable.
+6. Fix existing `/admin/analytics`: add it to the admin sidebar, wrap it in `AdminLayout`, replace PostgreSQL-only `DATE_TRUNC` so it runs on SQLite, exclude `product_reimbursement` from monthly GMV, and add commission still owed.
 
 ## Progress
 
-- [x] Code service, table, email, routes
-- [x] Code entry in the confirmation dialog
-- [x] Tests and docs
-- [x] Full suite (424 passed), Pint, build
+- [x] Feature plan & branch (`feature/platform-earnings`)
+- [x] `PlatformEarningsService` + `StripePlatformAccountService` (cached balance & paid subscription invoices)
+- [x] `AdminEarningsController` + routes (`/admin/earnings`, `/admin/earnings/refresh`)
+- [x] Frontend Platform Earnings page + components + admin sidebar links
+- [x] Fix `/admin/analytics` (layout, sidebar link, SQLite compatibility, fees still owed)
+- [x] Feature tests (`AdminEarningsTest`, `AdminAnalyticsTest`), Pint, ESLint, Prettier, TypeScript, Vite build
 - [ ] Test on `staging`, then merge to `main`
 
 ## History
 
+- Emailed Code for Manual Payouts — merged into `main`, see context/features/admin-send-payout.md
 - Payment Review Follow-ups — merged into `staging`, see context/features/payment-review-followups.md
 - System Flow Defect Fixes (BUG-01 – BUG-20) — merged into `staging`, see context/features/system-flow-defect-fixes.md
 - Product Purchase Reimbursement (Slice 2) — merged into `staging`, see context/features/product-shipping-and-reimbursement.md

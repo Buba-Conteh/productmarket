@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import {
     BarChart3,
+    Clock,
     CreditCard,
     DollarSign,
     Megaphone,
@@ -27,6 +28,7 @@ import { StatCard } from '@/components/dashboard/stat-card';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import AdminLayout from '@/layouts/admin-layout';
 
 interface Props {
     gmv_by_month: { month: string; gmv: number; revenue: number }[];
@@ -48,6 +50,7 @@ interface Props {
     summary: {
         total_gmv: number;
         total_commission: number;
+        commission_owed: number;
         take_rate_pct: number;
         estimated_mrr: number;
         active_subscriptions: number;
@@ -110,7 +113,7 @@ export default function AdminAnalytics({
                     <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
                         Revenue
                     </h2>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                         <StatCard
                             label="Total GMV"
                             value={fmt(summary.total_gmv)}
@@ -122,6 +125,11 @@ export default function AdminAnalytics({
                             value={fmt(summary.total_commission)}
                             icon={BarChart3}
                             accent="primary"
+                        />
+                        <StatCard
+                            label="Commission Still Owed"
+                            value={fmt(summary.commission_owed)}
+                            icon={Clock}
                         />
                         <StatCard
                             label="Estimated MRR"
@@ -630,3 +638,14 @@ export default function AdminAnalytics({
         </>
     );
 }
+
+AdminAnalytics.layout = (page: React.ReactNode) => (
+    <AdminLayout
+        breadcrumbs={[
+            { title: 'Admin Dashboard', href: '/admin' },
+            { title: 'Analytics', href: '/admin/analytics' },
+        ]}
+    >
+        {page}
+    </AdminLayout>
+);
