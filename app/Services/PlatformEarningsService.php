@@ -139,25 +139,37 @@ final readonly class PlatformEarningsService
      * Add to the Stripe balance how much of it belongs to others: campaign
      * escrow and product funding not yet paid out or refunded (owed creator
      * payouts included, since escrow is released only when a payout is paid).
-     * What is left is an estimate of the platform's own money. Placeholder
-     * deposits from escrow stub mode hold no real money and are left out.
+     * Referral bonuses owed but not yet sent are the platform's own money
+     * already promised, so they come off its share too. What is left is an
+     * estimate of the platform's own money. Placeholder deposits from escrow
+     * stub mode hold no real money and are left out.
+     *
+     * Every deposit counts whatever its status, like EscrowService's
+     * unspentAmount(): a cancelled campaign's deposit is marked "refunded" but
+     * still holds what it owes creators. Each row counts only its own positive
+     * remainder, so an over-released deposit can't offset another's.
      *
      * @param  array<string, mixed>  $balance
      * @return array<string, mixed>
      */
     public function withHeldFunds(array $balance): array
     {
-        $escrowHeld = round(max(0.0, (float) EscrowTransaction::query()
-            ->whereIn('status', ['held', 'partially_released'])
+        $escrowRemaining = 'total_held - total_released - total_refunded';
+        $escrowHeld = round((float) EscrowTransaction::query()
             ->where(fn (Builder $query) => $query
                 ->whereNull('stripe_payment_intent_id')
                 ->orWhere('stripe_payment_intent_id', 'not like', 'pending%'))
-            ->sum(DB::raw('total_held - total_released - total_refunded'))), 2);
+            ->sum(DB::raw(self::positivePart($escrowRemaining))), 2);
 
-        $productFundingHeld = round(max(0.0, (float) ProductFunding::query()
+        $fundingRemaining = 'total_funded - total_released - total_refunded';
+        $productFundingHeld = round((float) ProductFunding::query()
             ->where('is_stub', false)
-            ->whereIn('status', [ProductFunding::STATUS_FUNDED, ProductFunding::STATUS_PARTIALLY_RELEASED])
-            ->sum(DB::raw('total_funded - total_released - total_refunded'))), 2);
+            ->sum(DB::raw(self::positivePart($fundingRemaining))), 2);
+
+        $referralBonusesOwed = round((float) Payout::query()
+            ->where('payout_type', 'referral_bonus')
+            ->whereIn('status', self::OWED_STATUSES)
+            ->sum('net_amount'), 2);
 
         $heldForOthers = round($escrowHeld + $productFundingHeld, 2);
         $total = round((float) ($balance['usd_available'] ?? 0) + (float) ($balance['usd_pending'] ?? 0), 2);
@@ -167,8 +179,15 @@ final readonly class PlatformEarningsService
             'escrow_held' => $escrowHeld,
             'product_funding_held' => $productFundingHeld,
             'held_for_others' => $heldForOthers,
-            'platform_share' => round($total - $heldForOthers, 2),
+            'referral_bonuses_owed' => $referralBonusesOwed,
+            'platform_share' => round($total - $heldForOthers - $referralBonusesOwed, 2),
         ];
+    }
+
+    /** SQL for a row's amount when positive, otherwise 0. */
+    private static function positivePart(string $expression): string
+    {
+        return "CASE WHEN {$expression} > 0 THEN {$expression} ELSE 0 END";
     }
 
     /**

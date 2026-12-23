@@ -31,6 +31,14 @@ export function HeldFundsBreakdown({ balance }: Props) {
                         <dd>{formatUsd(balance.product_funding_held)}</dd>
                     </div>
                 )}
+                {balance.referral_bonuses_owed > 0 && (
+                    <div className="flex justify-between gap-4">
+                        <dt className="text-muted-foreground">
+                            Referral bonuses owed
+                        </dt>
+                        <dd>{formatUsd(balance.referral_bonuses_owed)}</dd>
+                    </div>
+                )}
                 <div className="flex justify-between gap-4 border-t border-border pt-2 font-semibold">
                     <dt>Platform&apos;s own share (estimate)</dt>
                     <dd
@@ -50,6 +58,8 @@ export function HeldFundsBreakdown({ balance }: Props) {
             <p className="mt-3 text-xs text-muted-foreground">
                 Escrow belongs to creators (including payouts owed but not yet
                 sent) or goes back to brands, so it isn&apos;t platform money.
+                Escrow on cancelled campaigns still counts while creators are
+                owed from it.
                 {short &&
                     ' The balance is below what is held: some escrow is not covered by money in Stripe.'}
             </p>
