@@ -156,14 +156,23 @@ const supportItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth } = usePage<{ auth: Auth }>().props;
+    const { auth, features } = usePage<{
+        auth: Auth;
+        features?: { referrals: boolean };
+    }>().props;
     const roles = auth?.roles ?? [];
+    const referralsEnabled = features?.referrals ?? true;
 
-    const sections = roles.includes('brand')
+    const roleSections = roles.includes('brand')
         ? brandSections
         : roles.includes('creator')
           ? creatorSections
           : defaultSections;
+
+    // Referrals switched off (FEATURE_REFERRALS=false): drop the Growth section.
+    const sections = referralsEnabled
+        ? roleSections
+        : roleSections.filter((section) => section.label !== 'Growth');
 
     return (
         <Sidebar collapsible="icon" variant="inset">

@@ -116,7 +116,10 @@ export default function EditCampaign({
         inspiration_links: campaign.inspiration_links ?? [],
         deadline: campaign.deadline ? campaign.deadline.substring(0, 10) : '',
         max_creators: campaign.max_creators?.toString() ?? '',
-        platform_ids: campaign.platforms?.map((p) => p.id) ?? [],
+        // Only platforms still on offer (TikTok-only today).
+        platform_ids: (campaign.platforms ?? [])
+            .map((p) => p.id)
+            .filter((id) => platforms.some((p) => p.id === id)),
         content_type_ids: campaign.content_types?.map((ct) => ct.id) ?? [],
         ai_brief_used: campaign.ai_brief_used,
         ad_usage_rights: campaign.ad_usage_rights ?? false,

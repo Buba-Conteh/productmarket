@@ -42,8 +42,18 @@ final readonly class ReferralService
         return $user->referral_code;
     }
 
+    /** Whether the referral programme is switched on (FEATURE_REFERRALS). */
+    public static function enabled(): bool
+    {
+        return (bool) config('features.referrals', true);
+    }
+
     public function attachReferral(User $newUser, string $referralCode, string $type): void
     {
+        if (! self::enabled()) {
+            return;
+        }
+
         $referralCode = strtoupper(trim($referralCode));
         $referrer = User::where('referral_code', $referralCode)->first();
 
@@ -70,6 +80,11 @@ final readonly class ReferralService
      */
     public function qualify(User $referredUser): void
     {
+        // Switched off: no bonus or credit. The referral stays pending.
+        if (! self::enabled()) {
+            return;
+        }
+
         $referral = Referral::where('referred_user_id', $referredUser->id)
             ->where('status', 'pending')
             ->first();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Entry;
 
 use App\Models\Campaign;
+use App\Models\Platform;
 use App\Support\DirectUpload;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -25,11 +26,15 @@ final class StoreEntryRequest extends FormRequest
         $campaign = $this->route('campaign');
         $isDraft = $this->boolean('save_draft');
 
-        // An entry may only use the platforms and content types the campaign
-        // asks for (when it names any).
-        $allowedPlatformIds = $campaign instanceof Campaign
+        // An entry may only use platforms the product currently runs on and,
+        // when the campaign names any, the ones the campaign asks for.
+        $availablePlatformIds = Platform::available()->pluck('id')->all();
+        $campaignPlatformIds = $campaign instanceof Campaign
             ? $campaign->platforms()->pluck('platforms.id')->all()
             : [];
+        $allowedPlatformIds = $campaignPlatformIds === []
+            ? $availablePlatformIds
+            : array_values(array_intersect($campaignPlatformIds, $availablePlatformIds));
         $allowedContentTypeIds = $campaign instanceof Campaign
             ? $campaign->contentTypes()->pluck('content_types.id')->all()
             : [];
@@ -57,7 +62,7 @@ final class StoreEntryRequest extends FormRequest
                     $outside = collect(is_array($value) ? $value : [])
                         ->reject(fn (mixed $id): bool => in_array($id, $allowedPlatformIds, true));
 
-                    if ($allowedPlatformIds !== [] && $outside->isNotEmpty()) {
+                    if ($outside->isNotEmpty()) {
                         $fail('Choose only platforms this campaign accepts.');
                     }
                 },

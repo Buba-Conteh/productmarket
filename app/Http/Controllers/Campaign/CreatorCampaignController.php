@@ -50,7 +50,7 @@ final class CreatorCampaignController extends Controller
             'filters' => $filters,
             'typeCounts' => $this->campaignService->discoveryTypeCounts($filters),
             'openTotal' => $this->campaignService->openCampaignCount(),
-            'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
+            'platforms' => Platform::available()->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'enteredCampaignIds' => $enteredCampaignIds,
             'applicationStatuses' => $applicationStatuses,

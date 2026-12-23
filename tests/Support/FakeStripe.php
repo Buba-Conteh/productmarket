@@ -95,7 +95,7 @@ final class FakeStripe implements ClientInterface
     {
         return array_values(array_filter(
             $this->calls,
-            fn (array $call): bool => str_contains((string) parse_url($call['url'], PHP_URL_PATH), $path)
+            fn (array $call): bool => self::matches((string) parse_url($call['url'], PHP_URL_PATH), $path)
                 && ($method === null || $call['method'] === strtoupper($method)),
         ));
     }
@@ -115,18 +115,35 @@ final class FakeStripe implements ClientInterface
     }
 
     /**
+     * Whether a stubbed fragment answers this path. It must end at a path
+     * boundary, so '/v1/balance' doesn't answer '/v1/balance_transactions'.
+     */
+    private static function matches(string $path, string $fragment): bool
+    {
+        $at = strpos($path, $fragment);
+
+        if ($at === false) {
+            return false;
+        }
+
+        $next = substr($path, $at + strlen($fragment), 1);
+
+        return $next === '' || $next === '/' || ! preg_match('/[a-z0-9_]/i', $next);
+    }
+
+    /**
      * @return array{0: int, 1: array<string, mixed>}
      */
     private function replyFor(string $path): array
     {
         foreach (array_keys($this->queued) as $fragment) {
-            if ($this->queued[$fragment] !== [] && str_contains($path, $fragment)) {
+            if ($this->queued[$fragment] !== [] && self::matches($path, $fragment)) {
                 return array_shift($this->queued[$fragment]);
             }
         }
 
         foreach ($this->persistent as $fragment => $reply) {
-            if (str_contains($path, $fragment)) {
+            if (self::matches($path, $fragment)) {
                 return $reply;
             }
         }

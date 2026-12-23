@@ -1,6 +1,8 @@
 import { Link } from '@inertiajs/react';
 import {
     Banknote,
+    BarChart3,
+    CircleDollarSign,
     LayoutGrid,
     Mail,
     Settings,
@@ -24,9 +26,11 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { dashboard } from '@/routes/admin';
 import { index as adminEarlyAccessIndex } from '@/routes/admin/early-access';
+import { index as adminEarningsIndex } from '@/routes/admin/earnings';
 import { index as adminPayoutsIndex } from '@/routes/admin/payouts';
 import { edit as adminSettingsEdit } from '@/routes/admin/settings';
 import { index as adminUsersIndex } from '@/routes/admin/users';
+import { admin as adminAnalyticsIndex } from '@/routes/analytics';
 import type { NavItem } from '@/types';
 
 const overviewItems: NavItem[] = [
@@ -34,6 +38,16 @@ const overviewItems: NavItem[] = [
         title: 'Dashboard',
         href: dashboard.url(),
         icon: LayoutGrid,
+    },
+    {
+        title: 'Platform Earnings',
+        href: adminEarningsIndex.url(),
+        icon: CircleDollarSign,
+    },
+    {
+        title: 'Analytics',
+        href: adminAnalyticsIndex.url(),
+        icon: BarChart3,
     },
 ];
 

@@ -71,7 +71,7 @@ final class CreatorSearchController
             'creators' => $creators,
             'filters' => $filters + ['sort' => $sort],
             'niches' => Niche::where('is_active', true)->orderBy('sort_order')->get(['id', 'name']),
-            'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
+            'platforms' => Platform::available()->get(['id', 'name', 'slug']),
             'invitableCampaigns' => $this->invitableCampaigns($request),
         ]);
     }
