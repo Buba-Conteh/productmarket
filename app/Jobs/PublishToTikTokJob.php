@@ -6,13 +6,14 @@ namespace App\Jobs;
 
 use App\Models\Entry;
 use App\Models\SocialAccount;
-use App\Services\EntryService;
 use App\Services\Social\TikTokPostingService;
+use App\Services\Social\TikTokPublishRecorder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Throwable;
 
 final class PublishToTikTokJob implements ShouldQueue
@@ -31,7 +32,7 @@ final class PublishToTikTokJob implements ShouldQueue
         public readonly string $tiktokPlatformId,
     ) {}
 
-    public function handle(TikTokPostingService $postingService, EntryService $entryService): void
+    public function handle(TikTokPostingService $postingService, TikTokPublishRecorder $recorder): void
     {
         $entry = Entry::find($this->entryId);
         $account = SocialAccount::find($this->socialAccountId);
@@ -51,67 +52,74 @@ final class PublishToTikTokJob implements ShouldQueue
         }
 
         try {
-            // Upload video chunks to TikTok
             $postingService->uploadChunks($this->uploadUrl, $entry->video_url);
-
-            // Mark as processing while TikTok processes the video
-            $entry->platforms()->updateExistingPivot($this->tiktokPlatformId, [
-                'publish_status' => 'processing',
-            ]);
-
-            // Poll for publish completion (up to ~2 minutes)
-            $videoId = $this->pollForCompletion($postingService, $account);
-
-            if ($videoId === null) {
-                $this->markFailed($entry, 'TikTok did not complete publishing within the timeout.');
-
-                return;
-            }
-
-            $videoUrl = $postingService->buildVideoUrl($account->handle, $videoId);
-
-            // Mark entry live — auto-transitions to 'live' and fires payout if pitch
-            $entryService->markLive($entry->fresh(), [$this->tiktokPlatformId => $videoUrl]);
-
-            // Update pivot with published status (markLive sets posted_url already)
-            $entry->platforms()->updateExistingPivot($this->tiktokPlatformId, [
-                'publish_status' => 'published',
-            ]);
         } catch (Throwable $e) {
-            Log::error('PublishToTikTokJob failed', [
+            Log::error('PublishToTikTokJob upload failed', [
                 'entry_id' => $this->entryId,
                 'error' => $e->getMessage(),
             ]);
 
             $this->markFailed($entry, $e->getMessage());
+
+            return;
+        }
+
+        // From here the video is with TikTok, so we never report a failed
+        // upload unless TikTok itself says publishing failed.
+        $entry->platforms()->updateExistingPivot($this->tiktokPlatformId, [
+            'publish_status' => 'processing',
+        ]);
+
+        $result = $this->pollForCompletion($postingService, $account);
+
+        if ($result['status'] === 'FAILED') {
+            $this->markFailed($entry, 'TikTok rejected the post: '.($result['fail_reason'] ?? 'unknown reason'));
+
+            return;
+        }
+
+        if ($result['status'] === 'PUBLISH_COMPLETE') {
+            $recorder->recordPublished($entry, $account, $this->tiktokPlatformId, $result['video_id']);
+        }
+
+        // Still processing, or published without a public video ID yet
+        // (private posts, or public posts awaiting moderation): keep checking
+        // in the background so the link and live status fill in later.
+        if ($result['status'] !== 'PUBLISH_COMPLETE' || $result['video_id'] === null) {
+            ResolveTikTokPostJob::dispatch(
+                $this->entryId,
+                $this->socialAccountId,
+                $this->publishId,
+                $this->tiktokPlatformId,
+            )->delay(now()->addMinutes(ResolveTikTokPostJob::DELAY_MINUTES));
         }
     }
 
     /**
-     * Poll TikTok's status endpoint until publishing is complete or we time out.
-     * Returns the TikTok video ID on success, null on timeout/failure.
+     * Poll TikTok's status endpoint until publishing completes, fails, or
+     * we stop waiting. PUBLISH_COMPLETE is returned as soon as it is seen,
+     * with or without a video ID.
+     *
+     * @return array{status: string, video_id: string|null, fail_reason: string|null}
      */
-    private function pollForCompletion(TikTokPostingService $postingService, SocialAccount $account): ?string
+    private function pollForCompletion(TikTokPostingService $postingService, SocialAccount $account): array
     {
         $maxAttempts = 24; // 24 × 5s = 2 minutes
         $delay = 5;
+        $result = ['status' => 'UNKNOWN', 'video_id' => null, 'fail_reason' => null];
 
         for ($i = 0; $i < $maxAttempts; $i++) {
             $result = $postingService->fetchPublishStatus($account, $this->publishId);
 
-            if ($result['status'] === 'PUBLISH_COMPLETE' && ! empty($result['video_id'])) {
-                return (string) $result['video_id'];
+            if (in_array($result['status'], ['PUBLISH_COMPLETE', 'FAILED'], true)) {
+                return $result;
             }
 
-            if ($result['status'] === 'FAILED') {
-                return null;
-            }
-
-            // PROCESSING_UPLOAD or PROCESSING_DOWNLOAD — keep waiting
-            sleep($delay);
+            // PROCESSING_UPLOAD, PROCESSING_DOWNLOAD or a failed check — keep waiting
+            Sleep::for($delay)->seconds();
         }
 
-        return null;
+        return $result;
     }
 
     private function markFailed(Entry $entry, string $reason): void
