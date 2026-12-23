@@ -134,3 +134,42 @@ test('users without a referral code get one on the referrals page', function () 
 
     expect($user->fresh()->referral_code)->toMatch('/^[A-Z0-9]{8}$/');
 });
+
+test('switched off, the referrals page is gone and the nav is told to hide it', function () {
+    config(['features.referrals' => false]);
+    $user = User::factory()->create();
+    $user->assignRole('creator');
+
+    $this->actingAs($user)->get(route('referrals.index'))->assertNotFound();
+    // Any page carries the shared props; this user is sent on to onboarding.
+    $this->actingAs($user)->followingRedirects()->get(route('profile.edit'))
+        ->assertInertia(fn ($page) => $page->where('features.referrals', false));
+});
+
+test('switched off, ref links are ignored and new signups are not linked', function () {
+    config(['features.referrals' => false]);
+    $referrer = referrerCreator();
+
+    $this->get('/register?ref=creator1');
+    expect(session(ReferralService::SESSION_KEY))->toBeNull();
+
+    $referred = User::factory()->create();
+    $referred->assignRole('creator');
+    app(ReferralService::class)->attachReferral($referred, $referrer->referral_code, 'creator');
+
+    expect(Referral::where('referred_user_id', $referred->id)->exists())->toBeFalse();
+});
+
+test('switched off, no bonus is paid and an existing referral stays pending', function () {
+    Queue::fake();
+    $referrer = referrerCreator();
+    $referred = pendingReferral($referrer, 'creator');
+
+    config(['features.referrals' => false]);
+    app(ReferralService::class)->qualify($referred);
+
+    expect(Referral::where('referred_user_id', $referred->id)->value('status'))->toBe('pending')
+        ->and(Payout::where('payout_type', 'referral_bonus')->exists())->toBeFalse()
+        ->and((float) $referrer->creatorProfile->fresh()->pending_earnings)->toBe(0.0);
+    Queue::assertNothingPushed();
+});

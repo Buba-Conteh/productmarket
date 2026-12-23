@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\ContestWinnerWindowService;
+use App\Services\ReferralService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -88,6 +89,9 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
             ],
             'unreadNotifications' => $unreadCount,
+            'features' => [
+                'referrals' => ReferralService::enabled(),
+            ],
             'pendingWinnerSelection' => fn () => $this->pendingWinnerSelection($request),
         ];
     }

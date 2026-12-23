@@ -15,6 +15,8 @@ final class ReferralController extends Controller
 {
     public function index(Request $request, ReferralService $referralService): Response
     {
+        abort_unless(ReferralService::enabled(), 404);
+
         $user = $request->user();
         $referralCode = $referralService->ensureCode($user);
 
