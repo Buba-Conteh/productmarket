@@ -70,7 +70,7 @@ final class BrandCampaignController extends Controller
     public function create(): Response
     {
         return Inertia::render('campaigns/brand/create', [
-            'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
+            'platforms' => Platform::available()->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'productFulfillmentEnabled' => (bool) config('features.product_fulfillment'),
         ]);
@@ -122,7 +122,7 @@ final class BrandCampaignController extends Controller
 
         return Inertia::render('campaigns/brand/edit', [
             'campaign' => $campaign,
-            'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
+            'platforms' => Platform::available()->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'isDraft' => $campaign->status === 'draft',
             'productFulfillmentEnabled' => (bool) config('features.product_fulfillment'),

@@ -131,7 +131,7 @@ final class CreatorEntryController extends Controller
         return Inertia::render('entries/creator/submit', [
             'campaign' => $campaign,
             'entry' => $existingEntry,
-            'platforms' => Platform::where('is_active', true)->orderBy('sort_order')->get(),
+            'platforms' => Platform::available()->get(),
             'contentTypes' => ContentType::where('is_active', true)->orderBy('sort_order')->get(),
             'upload' => [
                 'direct' => DirectUpload::supported(),

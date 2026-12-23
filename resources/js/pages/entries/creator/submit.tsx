@@ -68,7 +68,10 @@ const STEPS: readonly WizardStep[] = [
     { label: 'Review', description: 'Check & submit' },
 ];
 
-function initialForm(entry: Entry | null): EntryFormData {
+function initialForm(
+    entry: Entry | null,
+    platforms: Platform[],
+): EntryFormData {
     return {
         save_draft: false,
         requirements_acknowledged: entry?.requirements_acknowledged ?? false,
@@ -77,7 +80,11 @@ function initialForm(entry: Entry | null): EntryFormData {
         caption: entry?.caption ?? '',
         tags: entry?.tags ?? [],
         content_type_id: entry?.content_type_id ?? '',
-        platform_ids: entry?.platforms?.map((p) => p.id) ?? [],
+        // Drop platforms the product no longer runs on (e.g. YouTube on a
+        // draft saved before the TikTok-only switch).
+        platform_ids: (entry?.platforms ?? [])
+            .map((p) => p.id)
+            .filter((id) => platforms.some((p) => p.id === id)),
         proposed_bid: entry?.pitch_details?.proposed_bid ?? '',
         pitch_text: entry?.pitch_details?.pitch ?? '',
     };
@@ -95,7 +102,9 @@ export default function SubmitEntry({
         .flash;
 
     const [step, setStep] = useState(0);
-    const [form, setForm] = useState<EntryFormData>(initialForm(entry));
+    const [form, setForm] = useState<EntryFormData>(
+        initialForm(entry, platforms),
+    );
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [submitting, setSubmitting] = useState(false);
     const [newTag, setNewTag] = useState('');
@@ -384,7 +393,7 @@ export default function SubmitEntry({
         <>
             <Head title={`Submit Entry — ${campaign.title}`} />
 
-            <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24 sm:px-6">
+            <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 pb-24 sm:px-6">
                 {/* Flash messages */}
                 {flash?.success && (
                     <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">

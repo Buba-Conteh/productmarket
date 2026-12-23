@@ -6,7 +6,9 @@ namespace App\Http\Requests\Campaign;
 
 use App\Http\Requests\Campaign\Concerns\ValidatesCampaignDeadline;
 use App\Http\Requests\Campaign\Concerns\ValidatesProductPolicy;
+use App\Models\Platform;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class UpdateCampaignRequest extends FormRequest
 {
@@ -45,7 +47,7 @@ final class UpdateCampaignRequest extends FormRequest
             'deadline' => $this->deadlineRules($campaign),
             'max_creators' => ['nullable', 'integer', 'min:1'],
             'platform_ids' => ['sometimes', 'array', 'min:1'],
-            'platform_ids.*' => ['string', 'exists:platforms,id'],
+            'platform_ids.*' => ['string', Rule::in(Platform::available()->pluck('id')->all())],
             'content_type_ids' => ['nullable', 'array'],
             'content_type_ids.*' => ['string', 'exists:content_types,id'],
             'ai_brief_used' => ['nullable', 'boolean'],
