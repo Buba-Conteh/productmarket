@@ -58,35 +58,20 @@ export default function Welcome({
         ],
     };
 
-    const productSchema = {
+    const softwareAppSchema = {
         '@context': 'https://schema.org',
-        '@type': 'Product',
-        name: 'Trendko Creator Campaigns',
+        '@type': 'SoftwareApplication',
+        name: 'Trendko',
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Web',
+        url: 'https://trendko.com',
         description:
-            'Verified creator marketing campaigns with real view counts from TikTok, Instagram, and YouTube',
-        offers: [
-            {
-                '@type': 'Offer',
-                name: 'Contest Campaigns',
-                description:
-                    'Brands set a prize, creators compete, winners are selected based on verified view count',
-                priceCurrency: 'USD',
-            },
-            {
-                '@type': 'Offer',
-                name: 'Ripple Campaigns',
-                description:
-                    'Creators earn upfront fee plus milestone bonuses as views accumulate in real-time',
-                priceCurrency: 'USD',
-            },
-            {
-                '@type': 'Offer',
-                name: 'Pitch Campaigns',
-                description:
-                    'Creators pitch themselves with a bid, brand approves or rejects their offer',
-                priceCurrency: 'USD',
-            },
-        ],
+            'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok, Instagram, and YouTube.',
+        offers: {
+            '@type': 'Offer',
+            price: '0',
+            priceCurrency: 'USD',
+        },
     };
 
     return (
@@ -101,7 +86,7 @@ export default function Welcome({
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{
-                        __html: JSON.stringify(productSchema),
+                        __html: JSON.stringify(softwareAppSchema),
                     }}
                 />
                 <link rel="preconnect" href="https://fonts.bunny.net" />
