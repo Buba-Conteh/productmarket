@@ -8,23 +8,23 @@
         <meta name="description" content="{{ $metaDescription ?? 'Connect brands with creators through verified viral campaigns. Contest, Ripple, and Pitch campaigns with real, verified view counts.' }}">
         <meta name="keywords" content="creator marketing, influencer campaigns, verified views, brand collaborations, TikTok campaigns">
         <meta name="author" content="Trendko">
-        <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+        <meta name="robots" content="{{ $robots ?? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' }}">
 
         {{-- Open Graph (Facebook, LinkedIn) --}}
         <meta property="og:type" content="{{ $ogType ?? 'website' }}">
-        <meta property="og:title" content="{{ $ogTitle ?? config('app.name') . ' — Viral Content Marketing' }}">
+        <meta property="og:title" content="{{ $ogTitle ?? config('app.name', 'Trendko') . ' | Viral Content Marketing' }}">
         <meta property="og:description" content="{{ $ogDescription ?? 'Connect brands with creators through verified viral campaigns.' }}">
         <meta property="og:url" content="{{ url()->current() }}">
-        <meta property="og:site_name" content="{{ config('app.name') }}">
+        <meta property="og:site_name" content="{{ config('app.name', 'Trendko') }}">
         <meta property="og:image" content="{{ $ogImage ?? asset('og-image.png') }}">
         <meta property="og:image:width" content="512">
         <meta property="og:image:height" content="512">
-        <meta property="og:image:alt" content="{{ config('app.name') }} logo">
+        <meta property="og:image:alt" content="{{ config('app.name', 'Trendko') }} logo">
         <meta property="og:locale" content="en_US">
 
         {{-- Twitter/X Card --}}
         <meta name="twitter:card" content="summary">
-        <meta name="twitter:title" content="{{ $twitterTitle ?? config('app.name') . ' — Viral Content Marketing' }}">
+        <meta name="twitter:title" content="{{ $twitterTitle ?? config('app.name', 'Trendko') . ' | Viral Content Marketing' }}">
         <meta name="twitter:description" content="{{ $twitterDescription ?? 'Connect brands with creators through verified viral campaigns.' }}">
         <meta name="twitter:image" content="{{ $twitterImage ?? asset('og-image.png') }}">
         <meta name="twitter:site" content="@trendko">
@@ -36,6 +36,37 @@
         {{-- Additional SEO --}}
         <meta name="theme-color" content="#f97316">
         <link rel="sitemap" type="application/xml" href="{{ route('sitemap.xml') }}">
+
+        {{-- Server-rendered Site Name & Organization structured data for Google Search --}}
+        <script type="application/ld+json">
+            {!! json_encode([
+                '@context' => 'https://schema.org',
+                '@graph' => [
+                    [
+                        '@type' => 'WebSite',
+                        'name' => config('app.name', 'Trendko'),
+                        'url' => url('/'),
+                    ],
+                    [
+                        '@type' => 'Organization',
+                        'name' => config('app.name', 'Trendko'),
+                        'url' => url('/'),
+                        'logo' => asset('og-image.png'),
+                        'description' => 'Connect brands with creators through verified viral campaigns. Contest, Ripple, and Pitch campaigns with real, API-verified view counts.',
+                        'sameAs' => [
+                            'https://twitter.com/trendko',
+                            'https://instagram.com/trendko',
+                            'https://linkedin.com/company/trendko',
+                        ],
+                        'contactPoint' => [
+                            '@type' => 'ContactPoint',
+                            'contactType' => 'Customer Support',
+                            'email' => 'support@trendko.com',
+                        ],
+                    ],
+                ],
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+        </script>
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
@@ -63,9 +94,11 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96">
+        <link rel="icon" type="image/png" href="/favicon-48x48.png" sizes="48x48">
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+        <link rel="shortcut icon" href="/favicon.ico?v=2">
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
@@ -86,7 +119,7 @@
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
         <x-inertia::head>
-            <title>{{ config('app.name', 'Laravel') }}</title>
+            <title>{{ $metaTitle ?? config('app.name', 'Trendko') }}</title>
         </x-inertia::head>
     </head>
     <body class="font-sans antialiased">

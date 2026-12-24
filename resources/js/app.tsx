@@ -9,7 +9,7 @@ import AuthLayout from '@/layouts/auth-layout';
 import OnboardingLayout from '@/layouts/onboarding-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Trendko';
 
 // Expose Laravel's route() helper globally via Ziggy
 // The @routes Blade directive injects the Ziggy config into the page
@@ -19,7 +19,13 @@ if (typeof window !== 'undefined') {
 }
 
 createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) => {
+        if (!title) {
+            return appName;
+        }
+
+        return title.includes(appName) ? title : `${title} | ${appName}`;
+    },
     layout: (name) => {
         switch (true) {
             case name === 'welcome':

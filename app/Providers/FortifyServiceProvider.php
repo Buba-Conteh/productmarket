@@ -51,8 +51,8 @@ class FortifyServiceProvider extends ServiceProvider
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'canRegister' => Features::enabled(Features::registration()),
             'status' => $request->session()->get('status'),
-            'metaDescription' => 'Log in to Trendko — your verified creator marketing platform. Access your campaigns, submissions, and earnings dashboard.',
-            'ogTitle' => 'Trendko Login',
+            'metaDescription' => 'Log in to Trendko, your verified creator marketing platform. Access your campaigns, submissions, and earnings dashboard.',
+            'ogTitle' => 'Log In | Trendko',
             'ogDescription' => 'Log in to access your Trendko account and manage campaigns or submissions.',
         ]));
 
@@ -75,8 +75,8 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::registerView(fn () => Inertia::render('auth/register', [
             'canRegister' => Features::enabled(Features::registration()),
             'metaDescription' => 'Sign up for Trendko as a brand or creator. Free account setup with verified creator payments and campaign management.',
-            'ogTitle' => 'Join Trendko — Verified Creator Marketing',
-            'ogDescription' => 'Create your account now. Join thousands of brands and creators already running verified campaigns on Trendko.',
+            'ogTitle' => 'Join Trendko | Verified Creator Marketing',
+            'ogDescription' => 'Create your account now. Join brands and creators running verified campaigns on Trendko.',
         ]));
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge', [

@@ -27,26 +27,6 @@ export default function Welcome({
     const { auth } = usePage().props;
     const user = (auth as { user?: { name: string } }).user;
 
-    const organizationSchema = {
-        '@context': 'https://schema.org',
-        '@type': 'Organization',
-        name: 'Trendko',
-        url: 'https://trendko.com',
-        logo: 'https://trendko.com/logo/trendko_logo_dark.svg',
-        description:
-            'Connect brands with creators through verified viral campaigns. Contest, Ripple, and Pitch campaigns with real, verified view counts.',
-        sameAs: [
-            'https://twitter.com/trendko',
-            'https://instagram.com/trendko',
-            'https://linkedin.com/company/trendko',
-        ],
-        contactPoint: {
-            '@type': 'ContactPoint',
-            contactType: 'Customer Support',
-            email: 'support@trendko.com',
-        },
-    };
-
     const faqSchema = {
         '@context': 'https://schema.org',
         '@type': 'FAQPage',
@@ -90,7 +70,6 @@ export default function Welcome({
                 name: 'Contest Campaigns',
                 description:
                     'Brands set a prize, creators compete, winners are selected based on verified view count',
-                price: 'Variable',
                 priceCurrency: 'USD',
             },
             {
@@ -98,7 +77,6 @@ export default function Welcome({
                 name: 'Ripple Campaigns',
                 description:
                     'Creators earn upfront fee plus milestone bonuses as views accumulate in real-time',
-                price: 'Variable',
                 priceCurrency: 'USD',
             },
             {
@@ -106,26 +84,14 @@ export default function Welcome({
                 name: 'Pitch Campaigns',
                 description:
                     'Creators pitch themselves with a bid, brand approves or rejects their offer',
-                price: 'Variable',
                 priceCurrency: 'USD',
             },
         ],
-        aggregateRating: {
-            '@type': 'AggregateRating',
-            ratingValue: '4.8',
-            ratingCount: '1200',
-        },
     };
 
     return (
         <>
-            <Head title="Trendko — Viral Content Marketing">
-                <script
-                    type="application/ld+json"
-                    dangerouslySetInnerHTML={{
-                        __html: JSON.stringify(organizationSchema),
-                    }}
-                />
+            <Head title="Trendko | Viral Content Marketing">
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{

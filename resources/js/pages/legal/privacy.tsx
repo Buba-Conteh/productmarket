@@ -68,7 +68,7 @@ const sections = [
 export default function Privacy() {
     return (
         <>
-            <Head title="Privacy Policy — Trendko" />
+            <Head title="Privacy Policy" />
 
             <div className="min-h-screen bg-white text-gray-900 antialiased dark:bg-gray-950 dark:text-gray-50">
                 {/* Navbar */}

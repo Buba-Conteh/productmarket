@@ -70,7 +70,7 @@ Ad usage rights (ownership transfer). A brand may mark a campaign as requiring a
 export default function Terms() {
     return (
         <>
-            <Head title="Terms of Service — Trendko" />
+            <Head title="Terms of Service" />
 
             <div className="min-h-screen bg-white text-gray-900 antialiased dark:bg-gray-950 dark:text-gray-50">
                 {/* Navbar */}
