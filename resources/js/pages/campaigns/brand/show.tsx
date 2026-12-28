@@ -20,6 +20,7 @@ import { CampaignHero } from '@/components/campaigns/campaign-hero';
 import type { HeroStat } from '@/components/campaigns/campaign-hero';
 import { CampaignInspirationGrid } from '@/components/campaigns/campaign-inspiration-grid';
 import { CampaignResourcesList } from '@/components/campaigns/campaign-resources-list';
+import { RippleClosingNotice } from '@/components/campaigns/ripple-closing-notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +41,10 @@ import type { Campaign } from '@/types';
 
 type Props = {
     campaign: Campaign;
+    /** Days creators keep earning after closing; null when closing has no refund. */
+    rippleEarningDays?: number | null;
+    /** Why the campaign can't be cancelled or ended right now, if it can't. */
+    cancelBlockedReason?: string | null;
 };
 
 type LifecycleAction = 'publish' | 'close' | 'cancel' | 'republish';
@@ -87,7 +92,11 @@ function buildBrandHeroStats(campaign: Campaign): HeroStat[] {
     ];
 }
 
-export default function BrandCampaignShow({ campaign }: Props) {
+export default function BrandCampaignShow({
+    campaign,
+    rippleEarningDays = null,
+    cancelBlockedReason = null,
+}: Props) {
     const { props } = usePage();
     const flash = (props as { flash?: { success?: string; error?: string } })
         .flash;
@@ -133,7 +142,9 @@ export default function BrandCampaignShow({ campaign }: Props) {
         close: {
             title: 'Close campaign to new entries?',
             description:
-                'Creators will no longer be able to submit new entries. You can still review existing entries, pick winners, release payouts, or end the campaign to refund any unused escrow budget.',
+                rippleEarningDays !== null
+                    ? `No new creators can join. Live posts keep earning for ${rippleEarningDays} days, then the campaign ends and your unused budget is refunded. Review any waiting entries before then.`
+                    : 'Creators will no longer be able to submit new entries. You can still review existing entries, pick winners, release payouts, or end the campaign to refund any unused escrow budget.',
             confirmLabel: 'Close campaign',
         },
         cancel: {
@@ -220,13 +231,15 @@ export default function BrandCampaignShow({ campaign }: Props) {
                     >
                         Close
                     </Button>
-                    <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => setConfirmAction('cancel')}
-                    >
-                        Cancel
-                    </Button>
+                    {!cancelBlockedReason && (
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => setConfirmAction('cancel')}
+                        >
+                            Cancel
+                        </Button>
+                    )}
                 </>
             )}
             {(campaign.status === 'closed' ||
@@ -235,7 +248,7 @@ export default function BrandCampaignShow({ campaign }: Props) {
                     Republish
                 </Button>
             )}
-            {campaign.status === 'closed' && (
+            {campaign.status === 'closed' && !cancelBlockedReason && (
                 <Button
                     variant="destructive"
                     size="sm"
@@ -277,6 +290,15 @@ export default function BrandCampaignShow({ campaign }: Props) {
                         All campaigns
                     </Link>
                 </Button>
+
+                <RippleClosingNotice campaign={campaign} />
+
+                {campaign.type === 'contest' && cancelBlockedReason && (
+                    <div className="flex items-start gap-3 rounded-xl border bg-muted/30 px-4 py-3 text-sm">
+                        <Trophy className="mt-0.5 size-4 shrink-0 text-primary" />
+                        {cancelBlockedReason}
+                    </div>
+                )}
 
                 {/* Editorial hero */}
                 <CampaignHero

@@ -614,7 +614,7 @@ export default function Welcome({
                                 {
                                     step: '04',
                                     title: 'Earn automatically',
-                                    desc: 'Escrow-backed payouts arrive via Stripe Connect as your post hits verified milestones.',
+                                    desc: 'Contest prizes, Pitch payments, and Ripple view milestones are paid from escrow via Stripe Connect.',
                                 },
                             ].map(({ step, title, desc }) => (
                                 <div
