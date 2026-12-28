@@ -44,7 +44,7 @@ export default function Welcome({
                 name: 'How do I earn money as a creator?',
                 acceptedAnswer: {
                     '@type': 'Answer',
-                    text: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from the TikTok API. Instagram and YouTube support is coming soon.',
+                    text: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from TikTok, Instagram, and YouTube APIs.',
                 },
             },
             {
@@ -66,7 +66,7 @@ export default function Welcome({
         operatingSystem: 'Web',
         url: 'https://trendko.com',
         description:
-            'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok.',
+            'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok, Instagram, and YouTube.',
         offers: {
             '@type': 'Offer',
             price: '0',
@@ -176,7 +176,7 @@ export default function Welcome({
                         {[
                             { icon: Shield, text: 'Verified view counts' },
                             { icon: Zap, text: 'Instant milestone payouts' },
-                            { icon: Eye, text: 'TikTok view tracking' },
+                            { icon: Eye, text: 'TikTok · Instagram · YouTube' },
                             {
                                 icon: BarChart3,
                                 text: 'Real-time campaign analytics',
@@ -335,11 +335,12 @@ export default function Welcome({
                                     </span>
                                 </h2>
                                 <p className="mb-8 text-gray-500 dark:text-gray-400">
-                                    No self-reported numbers. We pull verified
-                                    counts directly from the TikTok API every
-                                    six hours, with Instagram and YouTube coming
-                                    soon. If a post underperforms, the brand
-                                    simply doesn't pay for it.
+                                    Every other platform lets creators
+                                    self-report performance. We pull verified
+                                    counts directly from TikTok, Instagram, and
+                                    YouTube APIs every six hours. If a post
+                                    underperforms, the brand simply doesn't pay
+                                    for it.
                                 </p>
 
                                 <div className="grid gap-5 sm:grid-cols-2">
@@ -347,7 +348,7 @@ export default function Welcome({
                                         {
                                             icon: Eye,
                                             title: 'API-verified views',
-                                            desc: 'Direct from the TikTok API, refreshed every 6 hours',
+                                            desc: 'Direct from platform APIs, refreshed every 6 hours',
                                         },
                                         {
                                             icon: Zap,
