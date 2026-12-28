@@ -21,7 +21,7 @@ const sections = [
     },
     {
         title: '5. Brand Subscriptions & Payments',
-        body: `Brands must subscribe to a paid plan (Starter, Growth, or Scale) to create active campaigns. Subscription fees are billed monthly or annually via Stripe and are non-refundable except as required by law. Campaign budgets are held in escrow via Stripe and released only upon payout triggers defined by campaign type. Unused Ripple budgets are refunded to the brand upon campaign closure.`,
+        body: `Brands must subscribe to a paid plan (Starter, Growth, or Scale) to create active campaigns. Subscription fees are billed monthly or annually via Stripe and are non-refundable except as required by law. Campaign budgets are held in escrow via Stripe and released only upon payout triggers defined by campaign type. Unused campaign budgets are refunded to the brand when a campaign completes or is cancelled, after all earned payouts and accepted creator commitments are settled.`,
     },
     {
         title: '6. Creator Plans & Earnings',
@@ -63,7 +63,7 @@ Ad usage rights (ownership transfer). A brand may mark a campaign as requiring a
     },
     {
         title: '15. Contact',
-        body: `Questions about these Terms? Email us at info@trendnko.com or write to: Trendnko, 4009 Cane Garden Dr, Raleigh, NC US.`,
+        body: `Questions about these Terms? Email us at info@trendko.com or write to: Trendko, 4009 Cane Garden Dr, Raleigh, NC US.`,
     },
 ];
 

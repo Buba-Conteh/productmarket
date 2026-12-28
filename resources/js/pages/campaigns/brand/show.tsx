@@ -133,14 +133,20 @@ export default function BrandCampaignShow({ campaign }: Props) {
         close: {
             title: 'Close campaign to new entries?',
             description:
-                'Creators will no longer be able to submit new entries. You can still review existing entries, pick winners, and release payouts.',
+                'Creators will no longer be able to submit new entries. You can still review existing entries, pick winners, release payouts, or end the campaign to refund any unused escrow budget.',
             confirmLabel: 'Close campaign',
         },
         cancel: {
-            title: 'Cancel this campaign?',
+            title:
+                campaign.status === 'closed'
+                    ? 'End campaign & refund unused budget?'
+                    : 'Cancel this campaign?',
             description:
-                'The campaign will stop immediately and any unspent escrow balance will be refunded back to your payment method.',
-            confirmLabel: 'Cancel & refund escrow',
+                'The campaign will stop immediately. Any earned payouts or accepted Pitch commitments remain covered, and the remaining unspent escrow balance will be refunded to your payment method.',
+            confirmLabel:
+                campaign.status === 'closed'
+                    ? 'End & refund escrow'
+                    : 'Cancel & refund escrow',
             variant: 'destructive',
         },
         republish: {
@@ -227,6 +233,15 @@ export default function BrandCampaignShow({ campaign }: Props) {
                 campaign.status === 'cancelled') && (
                 <Button size="sm" onClick={() => setConfirmAction('republish')}>
                     Republish
+                </Button>
+            )}
+            {campaign.status === 'closed' && (
+                <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setConfirmAction('cancel')}
+                >
+                    End &amp; refund
                 </Button>
             )}
         </>

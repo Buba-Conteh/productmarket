@@ -1,6 +1,6 @@
 # Fix Unsupported Landing Page Claims
 
-**Status:** 🟡 Copy fixed, refund wording awaiting a decision
+**Status:** ✅ Complete
 
 ## Overview
 
@@ -10,11 +10,10 @@ The product is in pilot, so the landing page must not show traction numbers the 
 
 - `welcome.tsx`: removed the hero stats (10K+ creators, $2.4M paid out, 99.9% accuracy); "Join thousands of brands and creators" is now a sales-focused line for brands that makes no claim about existing customers or results; "Most popular" badges now say "Recommended".
 - The fake `aggregateRating` structured data had already been removed in `75aae26`.
+- `CampaignService.php` & `campaigns/brand/show.tsx`: allowed `closed` campaigns to be ended/cancelled to refund unspent escrow (`remaining - owed`) without republishing first.
+- `terms.tsx`: updated Section 5 refund wording to reflect refunds on campaign completion or cancellation after earned payouts and accepted creator commitments are settled, and fixed the Section 15 contact typo (`info@trendko.com`).
 
 ## Decisions
 
 - **Platform claims stay.** `3807bb9` also cut the view-tracking copy down to TikTok only, to match the `SOCIAL_ENABLED_PLATFORMS` default. That part was undone on request: the landing page, FAQ structured data and the meta descriptions in `WelcomeController` and `SetSeoMetaTags` keep naming TikTok, Instagram and YouTube.
-
-## Open
-
-- The landing page and Terms section 5 promise a refund of unused Ripple budget on closure. `CampaignService::close()` refunds nothing; only `cancel()` does, and a closed campaign can't be cancelled without republishing it first. No money logic was changed.
+- **Close vs. refund stay separate.** Closing a campaign still stops new entries without cutting off in-flight reviews or Ripple view tracking; brands can now click **End & refund** directly from a closed campaign to refund the unspent remainder while keeping owed payouts and accepted Pitch bids covered.

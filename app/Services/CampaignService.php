@@ -25,7 +25,7 @@ use Stripe\Exception\ApiErrorException;
 final class CampaignService
 {
     /** @var list<string> */
-    private const array CANCELLABLE_STATUSES = ['draft', 'active', 'pending_escrow'];
+    private const array CANCELLABLE_STATUSES = ['draft', 'active', 'closed', 'pending_escrow'];
 
     public function __construct(
         private readonly ProductFulfillmentService $productFulfillment,
