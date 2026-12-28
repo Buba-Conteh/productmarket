@@ -40,6 +40,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Ripple closing refund
+    |--------------------------------------------------------------------------
+    |
+    | Closing a Ripple campaign starts an earning period (admin Platform
+    | Settings, 14 days by default), after which the campaign ends and its
+    | unused budget is refunded to the brand (see
+    | context/features/ripple-closing-refund.md). Ripple campaigns published
+    | while this is on also close by themselves at their deadline.
+    |
+    | Off by default because it moves money automatically. Turning it off only
+    | affects campaigns closed or published afterwards: a refund already
+    | promised is still paid.
+    |
+    */
+
+    'ripple_closing_refund' => (bool) env('FEATURE_RIPPLE_CLOSING_REFUND', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Referrals
     |--------------------------------------------------------------------------
     |

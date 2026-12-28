@@ -11,6 +11,7 @@ use App\Models\Campaign;
 use App\Models\CampaignResource;
 use App\Models\ContentType;
 use App\Models\Platform;
+use App\Models\PlatformSetting;
 use App\Services\CampaignService;
 use App\Support\FileUploader;
 use Illuminate\Http\RedirectResponse;
@@ -104,9 +105,16 @@ final class BrandCampaignController extends Controller
     {
         $this->authorizeBrand($request, $campaign);
         $campaign = $this->campaignService->loadFullCampaign($campaign);
+        $campaign->rippleDetails?->makeVisible(['closing_refund_amount', 'closing_refunded_at']);
 
         return Inertia::render('campaigns/brand/show', [
             'campaign' => $campaign,
+            // How long creators keep earning after closing, when closing
+            // refunds the unused budget. Null when it doesn't.
+            'rippleEarningDays' => $campaign->type === 'ripple' && config('features.ripple_closing_refund')
+                ? PlatformSetting::current()->days('ripple_earning_days')
+                : null,
+            'cancelBlockedReason' => $this->campaignService->cancelBlockedReason($campaign),
         ]);
     }
 
@@ -182,11 +190,13 @@ final class BrandCampaignController extends Controller
     public function close(Request $request, Campaign $campaign): RedirectResponse
     {
         $this->authorizeBrand($request, $campaign);
-        $this->campaignService->close($campaign);
+        $endsAt = $this->campaignService->close($campaign)->rippleDetails?->earning_ends_at;
 
         return redirect()
             ->route('campaigns.brand.show', $campaign)
-            ->with('success', 'Campaign closed. No new entries will be accepted.');
+            ->with('success', $endsAt === null
+                ? 'Campaign closed. No new entries will be accepted.'
+                : "Campaign closed. Live posts keep earning until {$endsAt->toFormattedDayDateString()}, then your unused budget is refunded.");
     }
 
     /**

@@ -177,10 +177,14 @@ final readonly class ProductFundingService
         $locked->status = $this->deriveStatus($locked);
         $locked->save();
 
-        // Money freed after the campaign was cancelled has nowhere left to go,
-        // so return it to the brand once this transaction commits.
+        // Money freed after the campaign was cancelled, or after a Ripple
+        // campaign ended, has nowhere left to go, so return it to the brand
+        // once this transaction commits.
         $campaign = $locked->campaign;
-        if ($campaign !== null && in_array($campaign->status, self::REFUNDABLE_CAMPAIGN_STATUSES, true)) {
+        if ($campaign !== null && (
+            in_array($campaign->status, self::REFUNDABLE_CAMPAIGN_STATUSES, true)
+            || ($campaign->type === 'ripple' && $campaign->status === 'completed')
+        )) {
             DB::afterCommit(fn () => $this->refundAvailable($campaign));
         }
     }

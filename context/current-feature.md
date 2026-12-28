@@ -1,29 +1,28 @@
-# Current Feature — Admin Platform Earnings
+# Current Feature — Ripple Closing Refund
 
-**Status:** 🟡 On `staging`, awaiting verification (see context/features/platform-earnings.md)
-**Branch:** `feature/platform-earnings` (from `staging`)
+**Status:** 🟡 On `staging`, awaiting verification (see context/features/ripple-closing-refund.md)
+**Branch:** `feature/ripple-closing-refund` (from `staging`)
 
 ## Goals
 
-1. Add a **Platform Earnings** page (`/admin/earnings`) in the admin sidebar.
-2. Show summary cards: total earned, commission (paid / still owed), subscription revenue actually collected from Stripe invoices, referral bonuses paid out (platform cost), and net earnings.
-3. Show **Earnings by Month** chart comparing commission and collected subscriptions.
-4. Show a filterable, paginated **Payout Fee Ledger** listing campaign, creator, gross amount, platform fee, status, and date.
-5. Show the live **Stripe Balance** (available and pending) of the platform account, cached briefly with a manual refresh action and graceful fallback when Stripe is unavailable.
-6. Fix existing `/admin/analytics`: add it to the admin sidebar, wrap it in `AdminLayout`, replace PostgreSQL-only `DATE_TRUNC` so it runs on SQLite, exclude `product_reimbursement` from monthly GMV, and add commission still owed.
+1. Closing a Ripple campaign starts a 14-day earning period (admin setting), then ends it and refunds the unused budget.
+2. Newly published Ripple campaigns close at their deadline.
+3. Entries still in review when the campaign ends are marked not selected; the brand is reminded 3 days before.
+4. Off by default, and campaigns that already exist are untouched.
+5. "End & refund" can't take money creators are waiting for: refused for ended contests with entries in review and for Ripple campaigns in their earning period. Not behind the switch.
 
 ## Progress
 
-- [x] Feature plan & branch (`feature/platform-earnings`)
-- [x] `PlatformEarningsService` + `StripePlatformAccountService` (cached balance & paid subscription invoices)
-- [x] `AdminEarningsController` + routes (`/admin/earnings`, `/admin/earnings/refresh`)
-- [x] Frontend Platform Earnings page + components + admin sidebar links
-- [x] Fix `/admin/analytics` (layout, sidebar link, SQLite compatibility, fees still owed)
-- [x] Feature tests (`AdminEarningsTest`, `AdminAnalyticsTest`), Pint, ESLint, Prettier, TypeScript, Vite build
+- [x] Migration, service, hourly job, notifications
+- [x] Brand, creator and admin screens, Terms section 5
+- [x] Tests
+- [x] Merge into `staging`
 - [ ] Test on `staging`, then merge to `main`
+- [ ] Switch on `FEATURE_RIPPLE_CLOSING_REFUND`
 
 ## History
 
+- Admin Platform Earnings — on `staging`, awaiting verification, see context/features/platform-earnings.md
 - Emailed Code for Manual Payouts — merged into `main`, see context/features/admin-send-payout.md
 - Payment Review Follow-ups — merged into `staging`, see context/features/payment-review-followups.md
 - System Flow Defect Fixes (BUG-01 – BUG-20) — merged into `staging`, see context/features/system-flow-defect-fixes.md

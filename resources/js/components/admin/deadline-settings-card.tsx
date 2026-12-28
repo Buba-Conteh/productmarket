@@ -18,6 +18,7 @@ export const DEADLINE_FIELDS = [
     'max_campaign_days',
     'winner_selection_days',
     'winner_fallback_days',
+    'ripple_earning_days',
 ] as const;
 
 export type DeadlineField = (typeof DEADLINE_FIELDS)[number];
@@ -56,6 +57,10 @@ const FIELD_COPY: Record<DeadlineField, { label: string; help: string }> = {
     winner_fallback_days: {
         label: 'Contest prize-split fallback',
         help: 'Days after a contest ends before the prize is split.',
+    },
+    ripple_earning_days: {
+        label: 'Ripple earning period',
+        help: 'Days creators keep earning after a Ripple campaign closes, before the unused budget is refunded. Has its own switch.',
     },
 };
 

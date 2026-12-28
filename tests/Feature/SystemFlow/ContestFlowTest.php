@@ -494,10 +494,11 @@ it('leaves a contest cancelled when it was cancelled before its deadline job ran
     $brand = Flow::brand();
     $campaign = Flow::launch($brand, 'contest');
     Flow::submitEntry(Flow::creator(), $campaign);
-    $campaign->update(['deadline' => now()->subHour()]);
 
-    // The hourly dispatcher queued the job while the contest was still live.
+    // The brand cancels while the contest is still running (once it has ended,
+    // waiting entries block that), then the deadline passes.
     Flow::cancel($brand, $campaign);
+    $this->travel(15)->days();
     ResolveContestDeadlineJob::dispatchSync($campaign->id);
 
     expect($campaign->fresh()->status)->toBe('cancelled')
@@ -508,11 +509,12 @@ it('never closes or splits the prize of a contest that was cancelled after it wa
     $brand = Flow::brand();
     $campaign = Flow::launch($brand, 'contest');
     $entries = [Flow::submitEntry(Flow::creator('Ava'), $campaign), Flow::submitEntry(Flow::creator('Ben'), $campaign)];
-    $campaign->update(['deadline' => now()->subHour()]);
 
-    // The winner-window sweep loaded the contest just before the brand cancelled it.
+    // The winner-window sweep works from a copy loaded before the brand
+    // cancelled, which was just before the deadline.
     $stale = Campaign::with('contestDetails')->find($campaign->id);
     Flow::cancel($brand, $campaign);
+    $this->travel(15)->days();
 
     $windows = app(ContestWinnerWindowService::class);
     $windows->process($stale);
