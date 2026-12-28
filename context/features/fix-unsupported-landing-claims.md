@@ -8,7 +8,7 @@ The product is in pilot, so the landing page must not show traction numbers the 
 
 ## Changes
 
-- `welcome.tsx`: removed the hero stats (10K+ creators, $2.4M paid out, 99.9% accuracy); "Join thousands of brands and creators" is now a pilot-stage line; "Most popular" badges now say "Recommended".
+- `welcome.tsx`: removed the hero stats (10K+ creators, $2.4M paid out, 99.9% accuracy); "Join thousands of brands and creators" is now a sales-focused line for brands that makes no claim about existing customers or results; "Most popular" badges now say "Recommended".
 - The fake `aggregateRating` structured data had already been removed in `75aae26`.
 
 ## Decisions

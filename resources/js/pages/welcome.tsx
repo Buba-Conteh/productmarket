@@ -801,9 +801,10 @@ export default function Welcome({
                             </span>
                         </h2>
                         <p className="mb-10 text-gray-400">
-                            Trendko is in its pilot stage, and we're welcoming
-                            our first brands and creators. Creating an account
-                            is free.
+                            Grow your sales with creators your customers already
+                            trust. Launch a campaign, let them put your product
+                            in the spotlight, and watch the verified views roll
+                            in. Creating an account is free.
                         </p>
                         {canRegister && (
                             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
