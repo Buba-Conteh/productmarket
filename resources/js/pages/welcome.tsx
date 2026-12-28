@@ -44,7 +44,7 @@ export default function Welcome({
                 name: 'How do I earn money as a creator?',
                 acceptedAnswer: {
                     '@type': 'Answer',
-                    text: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from TikTok, Instagram, and YouTube APIs.',
+                    text: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from the TikTok API. Instagram and YouTube support is coming soon.',
                 },
             },
             {
@@ -66,7 +66,7 @@ export default function Welcome({
         operatingSystem: 'Web',
         url: 'https://trendko.com',
         description:
-            'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok, Instagram, and YouTube.',
+            'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok.',
         offers: {
             '@type': 'Offer',
             price: '0',
@@ -167,30 +167,6 @@ export default function Welcome({
                                 </Link>
                             )}
                         </div>
-
-                        {/* Stats row */}
-                        <div className="mt-20 grid grid-cols-3 gap-8 border-t border-white/10 pt-12 sm:grid-cols-3">
-                            {[
-                                { value: '10K+', label: 'Active creators' },
-                                {
-                                    value: '$2.4M',
-                                    label: 'Paid out to creators',
-                                },
-                                {
-                                    value: '99.9%',
-                                    label: 'View tracking accuracy',
-                                },
-                            ].map((s) => (
-                                <div key={s.label}>
-                                    <div className="text-3xl font-bold text-white sm:text-4xl">
-                                        {s.value}
-                                    </div>
-                                    <div className="mt-1 text-sm text-gray-500">
-                                        {s.label}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
                     </div>
                 </section>
 
@@ -200,7 +176,7 @@ export default function Welcome({
                         {[
                             { icon: Shield, text: 'Verified view counts' },
                             { icon: Zap, text: 'Instant milestone payouts' },
-                            { icon: Eye, text: 'TikTok · Instagram · YouTube' },
+                            { icon: Eye, text: 'TikTok view tracking' },
                             {
                                 icon: BarChart3,
                                 text: 'Real-time campaign analytics',
@@ -273,7 +249,7 @@ export default function Welcome({
                                     <TrendingUp className="size-5 text-white" />
                                 </div>
                                 <div className="mb-3 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">
-                                    Most popular
+                                    Recommended
                                 </div>
                                 <h3 className="mb-2 text-xl font-semibold">
                                     Ripple
@@ -359,12 +335,11 @@ export default function Welcome({
                                     </span>
                                 </h2>
                                 <p className="mb-8 text-gray-500 dark:text-gray-400">
-                                    Every other platform lets creators
-                                    self-report performance. We pull verified
-                                    counts directly from TikTok, Instagram, and
-                                    YouTube APIs every six hours. If a post
-                                    underperforms, the brand simply doesn't pay
-                                    for it.
+                                    No self-reported numbers. We pull verified
+                                    counts directly from the TikTok API every
+                                    six hours, with Instagram and YouTube coming
+                                    soon. If a post underperforms, the brand
+                                    simply doesn't pay for it.
                                 </p>
 
                                 <div className="grid gap-5 sm:grid-cols-2">
@@ -372,7 +347,7 @@ export default function Welcome({
                                         {
                                             icon: Eye,
                                             title: 'API-verified views',
-                                            desc: 'Direct from platform APIs, refreshed every 6 hours',
+                                            desc: 'Direct from the TikTok API, refreshed every 6 hours',
                                         },
                                         {
                                             icon: Zap,
@@ -638,7 +613,7 @@ export default function Welcome({
                                         >
                                             {highlight && (
                                                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gray-900 px-3 py-0.5 text-xs font-medium text-white">
-                                                    Most popular
+                                                    Recommended
                                                 </div>
                                             )}
                                             <div className="mb-4">
@@ -825,8 +800,9 @@ export default function Welcome({
                             </span>
                         </h2>
                         <p className="mb-10 text-gray-400">
-                            Join thousands of brands and creators already on
-                            Trendko. Free to start — no credit card required.
+                            Trendko is in its pilot stage, and we're welcoming
+                            our first brands and creators. Creating an account
+                            is free.
                         </p>
                         {canRegister && (
                             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
