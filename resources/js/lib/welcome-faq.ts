@@ -21,11 +21,11 @@ export function welcomeFaqItems(rippleEarningDays: number | null): FaqItem[] {
         },
         {
             question: 'How do I earn money as a creator?',
-            answer: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from TikTok, Instagram, and YouTube APIs.',
+            answer: 'Join campaigns that match your niche, create content, and post it on your social platforms. Win contest prizes, get paid for Pitch deals, or earn from verified views on Ripple campaigns. View counts are pulled every 6 hours from TikTok, Instagram, and YouTube APIs.',
         },
         {
             question: 'Is my payment protected?',
-            answer: 'Yes. All campaign funds are held in Stripe escrow before going live. As a creator, you only receive payment after verification. Brands only pay for verified performance.',
+            answer: 'Yes. All campaign funds are held in Stripe escrow before going live. As a creator, you only receive payment after verification. Brands only pay for approved work, winning entries and verified views.',
         },
         {
             question: 'Are unused budgets refunded?',
