@@ -54,7 +54,7 @@ export function CreatorQuickViewDialog({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent
                 overlayClassName="bg-black/30 backdrop-blur-[2px]"
-                className="gap-0 overflow-visible rounded-2xl border-0 bg-background p-0 shadow-2xl sm:max-w-3xl dark:ring-1 dark:ring-white/10"
+                className="gap-0 overflow-visible rounded-2xl border-0 bg-background p-0 shadow-2xl sm:max-w-3xl sm:p-0 dark:ring-1 dark:ring-white/10"
             >
                 <CreatorNavArrow
                     side="left"

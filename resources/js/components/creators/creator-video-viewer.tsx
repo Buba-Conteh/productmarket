@@ -68,7 +68,7 @@ export function CreatorVideoViewer({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent
                 overlayClassName="bg-black/30 backdrop-blur-[2px]"
-                className="flex h-[min(88dvh,860px)] flex-col gap-3 overflow-visible rounded-2xl border-0 bg-background p-3 shadow-2xl sm:max-w-4xl lg:flex-row lg:gap-4 dark:ring-1 dark:ring-white/10"
+                className="flex h-[min(88dvh,860px)] flex-col gap-3 overflow-visible rounded-2xl border-0 bg-background p-3 shadow-2xl sm:max-w-4xl sm:p-3 lg:flex-row lg:gap-4 dark:ring-1 dark:ring-white/10"
             >
                 <DialogTitle className="sr-only">
                     {creator.display_name} — videos
