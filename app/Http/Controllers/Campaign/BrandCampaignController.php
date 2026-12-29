@@ -114,6 +114,7 @@ final class BrandCampaignController extends Controller
             'rippleEarningDays' => $campaign->type === 'ripple' && config('features.ripple_closing_refund')
                 ? PlatformSetting::current()->days('ripple_earning_days')
                 : null,
+            'rippleClosingStage' => $this->campaignService->rippleClosingStage($campaign),
             'cancelBlockedReason' => $this->campaignService->cancelBlockedReason($campaign),
         ]);
     }

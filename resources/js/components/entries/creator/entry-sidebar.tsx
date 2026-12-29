@@ -204,7 +204,7 @@ export function EntrySidebar({ entry }: Props) {
                         <div className="flex items-center justify-between gap-2">
                             <span className="flex items-center gap-2 text-muted-foreground">
                                 <CalendarClock className="size-3.5" />
-                                Earning ends
+                                Last earning day
                             </span>
                             <span className="font-medium tabular-nums">
                                 {formatDate(earningEndsAt)}

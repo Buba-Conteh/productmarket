@@ -1,18 +1,20 @@
 import { CalendarClock } from 'lucide-react';
 import { formatDateLong } from '@/lib/campaign-format';
 import { formatUsd } from '@/lib/format';
-import type { Campaign } from '@/types';
+import type { Campaign, RippleClosingStage } from '@/types';
 
 type Props = {
     campaign: Campaign;
+    stage: RippleClosingStage | null;
 };
 
-function closingCopy(
-    campaign: Campaign,
-): { title: string; description: string } | null {
+function closingCopy({
+    campaign,
+    stage,
+}: Props): { title: string; description: string } | null {
     const details = campaign.ripple_details;
 
-    if (campaign.status === 'closed' && details?.earning_ends_at) {
+    if (stage === 'earning' && details?.earning_ends_at) {
         return {
             title: `Creators keep earning until ${formatDateLong(details.earning_ends_at)}`,
             description:
@@ -20,7 +22,27 @@ function closingCopy(
         };
     }
 
-    if (campaign.status !== 'completed' || !details?.closing_refund_amount) {
+    if (stage === 'products') {
+        return {
+            title: 'The earning period has ended',
+            description:
+                'A creator is still making content with your product. Once that job is settled, the campaign ends and your unused budget is refunded to your card. You can still review waiting entries until then.',
+        };
+    }
+
+    if (stage === 'finishing') {
+        return {
+            title: 'The earning period has ended',
+            description:
+                "We're checking the final views, then your unused budget is refunded to your card. This can take a couple of days.",
+        };
+    }
+
+    // A refund of 0 still has something to say, so only skip a missing one.
+    if (
+        campaign.status !== 'completed' ||
+        details?.closing_refund_amount == null
+    ) {
         return null;
     }
 
@@ -46,8 +68,8 @@ function closingCopy(
  * Where a closing Ripple campaign stands: how long creators keep earning, and
  * what happened to the unused budget. Shown to the brand only.
  */
-export function RippleClosingNotice({ campaign }: Props) {
-    const copy = closingCopy(campaign);
+export function RippleClosingNotice({ campaign, stage }: Props) {
+    const copy = closingCopy({ campaign, stage });
 
     if (!copy) {
         return null;
