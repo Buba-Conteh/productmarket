@@ -14,49 +14,25 @@ import {
     Users,
     Zap,
 } from 'lucide-react';
+import { WelcomeFaq } from '@/components/welcome/welcome-faq';
 import { WelcomeNavbar } from '@/components/welcome/welcome-navbar';
+import { faqPageSchema, welcomeFaqItems } from '@/lib/welcome-faq';
 import { login, register } from '@/routes';
 
 export default function Welcome({
     canRegister = true,
     creatorSubscriptionsEnabled = true,
+    rippleEarningDays = null,
 }: {
     canRegister?: boolean;
     creatorSubscriptionsEnabled?: boolean;
+    /** Days closed Ripple campaigns keep earning; null when their refund isn't automatic. */
+    rippleEarningDays?: number | null;
 }) {
     const { auth } = usePage().props;
     const user = (auth as { user?: { name: string } }).user;
 
-    const faqSchema = {
-        '@context': 'https://schema.org',
-        '@type': 'FAQPage',
-        mainEntity: [
-            {
-                '@type': 'Question',
-                name: 'What is Trendko?',
-                acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Trendko is a viral content marketing platform that connects brands with creators through verified campaigns (Contest, Ripple, and Pitch). We pull real view counts from platform APIs instead of relying on creator self-reporting.',
-                },
-            },
-            {
-                '@type': 'Question',
-                name: 'How do I earn money as a creator?',
-                acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from TikTok, Instagram, and YouTube APIs.',
-                },
-            },
-            {
-                '@type': 'Question',
-                name: 'Is my payment protected?',
-                acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Yes. All campaign funds are held in Stripe escrow before going live. As a creator, you only receive payment after verification. Brands only pay for verified performance.',
-                },
-            },
-        ],
-    };
+    const faqItems = welcomeFaqItems(rippleEarningDays);
 
     const softwareAppSchema = {
         '@context': 'https://schema.org',
@@ -80,7 +56,7 @@ export default function Welcome({
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{
-                        __html: JSON.stringify(faqSchema),
+                        __html: JSON.stringify(faqPageSchema(faqItems)),
                     }}
                 />
                 <script
@@ -909,6 +885,8 @@ export default function Welcome({
                         </div>
                     </div>
                 </section>
+
+                <WelcomeFaq items={faqItems} />
 
                 {/* ── CTA banner ── */}
                 <section className="bg-gray-950 py-24">
