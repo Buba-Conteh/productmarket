@@ -28,6 +28,15 @@ final class CampaignService
     /** @var list<string> */
     private const array CANCELLABLE_STATUSES = ['draft', 'active', 'closed', 'pending_escrow'];
 
+    /** Closed Ripple campaign: live posts still earn. */
+    public const string CLOSING_EARNING = 'earning';
+
+    /** Earning period over, but a hired creator still has to deliver. */
+    public const string CLOSING_PRODUCTS = 'products';
+
+    /** Earning period over: final view check, then the refund. */
+    public const string CLOSING_FINISHING = 'finishing';
+
     /** Longest the view check before a cancellation may start new requests. */
     private const int FINAL_VIEW_CHECK_SECONDS = 15;
 
@@ -318,13 +327,32 @@ final class CampaignService
                 : null;
         }
 
+        return match ($this->rippleClosingStage($campaign)) {
+            self::CLOSING_EARNING => "Creators keep earning until {$campaign->rippleDetails->earning_ends_at->toFormattedDayDateString()}. This campaign then ends by itself and your unused budget is refunded.",
+            self::CLOSING_PRODUCTS => 'The earning period has ended, but a creator is still making content with your product. Once that job is settled, this campaign ends by itself and your unused budget is refunded.',
+            self::CLOSING_FINISHING => 'The earning period has ended. We are checking the final views, then this campaign ends by itself and your unused budget is refunded.',
+            default => null,
+        };
+    }
+
+    /**
+     * Where a closed Ripple campaign with an earning period stands, or null
+     * for any other campaign. It stays closed for a while after the period
+     * ends: RippleClosingService runs hourly and waits for product jobs and
+     * the final view check.
+     */
+    public function rippleClosingStage(Campaign $campaign): ?string
+    {
         $endsAt = $campaign->type === 'ripple' && $campaign->status === 'closed'
             ? $campaign->rippleDetails?->earning_ends_at
             : null;
 
-        return $endsAt === null
-            ? null
-            : "Creators keep earning until {$endsAt->toFormattedDayDateString()}. This campaign then ends by itself and your unused budget is refunded.";
+        return match (true) {
+            $endsAt === null => null,
+            $endsAt->isFuture() => self::CLOSING_EARNING,
+            $campaign->hasOpenProductJobs() => self::CLOSING_PRODUCTS,
+            default => self::CLOSING_FINISHING,
+        };
     }
 
     /**

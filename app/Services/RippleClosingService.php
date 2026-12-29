@@ -8,7 +8,6 @@ use App\Models\Campaign;
 use App\Models\CampaignRippleDetail;
 use App\Models\Entry;
 use App\Models\EscrowTransaction;
-use App\Models\ProductFulfillment;
 use App\Notifications\EntryNotSelected;
 use App\Notifications\RippleClosingUpdate;
 use App\Services\Social\ViewSyncService;
@@ -113,7 +112,9 @@ final readonly class RippleClosingService
     {
         $endsAt = $campaign->rippleDetails?->earning_ends_at;
 
-        if ($endsAt === null || $endsAt->isFuture() || $this->hasOpenProductJobs($campaign)) {
+        // A creator the brand hired and sent a product may still deliver after
+        // the campaign closes, so it can't end before that job is settled.
+        if ($endsAt === null || $endsAt->isFuture() || $campaign->hasOpenProductJobs()) {
             return false;
         }
 
@@ -136,12 +137,19 @@ final readonly class RippleClosingService
                 $status !== 'closed'
                 || $details?->earning_ends_at === null
                 || $details->earning_ends_at->isFuture()
-                || $this->hasOpenProductJobs($campaign)
+                || $campaign->hasOpenProductJobs()
             ) {
                 return null;
             }
 
-            $deposit = $this->latestDeposit($campaign);
+            // Locked in the same order as EscrowService::release(). A payout
+            // being marked paid moves its amount from owed to released: read
+            // half-way through, it would be refunded to the brand as well.
+            $deposit = EscrowTransaction::where('campaign_id', $campaign->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->last();
 
             $details->update([
                 'closing_refund_amount' => $deposit === null
@@ -264,18 +272,6 @@ final readonly class RippleClosingService
             ->where(fn (Builder $q) => $q
                 ->whereNull('entry_platforms.last_synced_at')
                 ->orWhere('entry_platforms.last_synced_at', '<', $endsAt));
-    }
-
-    /**
-     * A creator the brand hired and sent a product may still deliver after
-     * the campaign closes, so it can't end before that job is settled.
-     */
-    private function hasOpenProductJobs(Campaign $campaign): bool
-    {
-        return ProductFulfillment::where('campaign_id', $campaign->id)
-            ->where('status', ProductFulfillment::STATUS_APPROVED)
-            ->whereNull('content_approved_at')
-            ->exists();
     }
 
     private function latestDeposit(Campaign $campaign): ?EscrowTransaction

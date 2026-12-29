@@ -37,12 +37,14 @@ import {
     formatDeadlineMeta,
 } from '@/lib/campaign-format';
 import { formatUsd } from '@/lib/format';
-import type { Campaign } from '@/types';
+import type { Campaign, RippleClosingStage } from '@/types';
 
 type Props = {
     campaign: Campaign;
     /** Days creators keep earning after closing; null when closing has no refund. */
     rippleEarningDays?: number | null;
+    /** Null unless a closed Ripple campaign is on its way to a refund. */
+    rippleClosingStage?: RippleClosingStage | null;
     /** Why the campaign can't be cancelled or ended right now, if it can't. */
     cancelBlockedReason?: string | null;
 };
@@ -95,6 +97,7 @@ function buildBrandHeroStats(campaign: Campaign): HeroStat[] {
 export default function BrandCampaignShow({
     campaign,
     rippleEarningDays = null,
+    rippleClosingStage = null,
     cancelBlockedReason = null,
 }: Props) {
     const { props } = usePage();
@@ -291,7 +294,10 @@ export default function BrandCampaignShow({
                     </Link>
                 </Button>
 
-                <RippleClosingNotice campaign={campaign} />
+                <RippleClosingNotice
+                    campaign={campaign}
+                    stage={rippleClosingStage}
+                />
 
                 {campaign.type === 'contest' && cancelBlockedReason && (
                     <div className="flex items-start gap-3 rounded-xl border bg-muted/30 px-4 py-3 text-sm">

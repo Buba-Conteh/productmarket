@@ -50,6 +50,12 @@ export type RippleDetails = {
     closing_refunded_at?: string | null;
 };
 
+/**
+ * Where a closed Ripple campaign stands: posts still earn, a hired creator
+ * still has to deliver, or the final view check and refund are under way.
+ */
+export type RippleClosingStage = 'earning' | 'products' | 'finishing';
+
 export type PitchDetails = {
     id: string;
     campaign_id: string;

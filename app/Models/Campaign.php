@@ -142,6 +142,17 @@ final class Campaign extends Model
         return $this->hasMany(ProductFulfillment::class);
     }
 
+    /**
+     * Whether a creator the brand hired and sent a product may still deliver.
+     */
+    public function hasOpenProductJobs(): bool
+    {
+        return $this->productFulfillments()
+            ->where('status', ProductFulfillment::STATUS_APPROVED)
+            ->whereNull('content_approved_at')
+            ->exists();
+    }
+
     public function productFundings(): HasMany
     {
         return $this->hasMany(ProductFunding::class);

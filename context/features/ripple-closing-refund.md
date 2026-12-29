@@ -23,6 +23,8 @@ The landing page and Terms promise that unused Ripple budget is returned, but cl
 - **Failed refund:** the campaign stays completed and the same amount is sent every hour with the same Stripe idempotency key until it is accepted. It is recorded only once.
 - **Failed last view check:** the end waits up to 2 days for a reading, then uses the last verified views.
 - **Product jobs:** a hired creator whose content is not accepted yet holds up the end.
+- **Between the end date and the refund** the campaign is still closed. `CampaignService::rippleClosingStage()` tells the page whether posts still earn, a product job is open, or the final check is running, so it never promises earnings until a past date.
+- **Locks:** `end()` locks the terms, the campaign, then the deposits in ID order (as `EscrowService::release()` and cancelling do), so a payout being marked paid can't also be refunded.
 - **Switching it off** only affects campaigns closed or published afterwards. A promised refund is still paid.
 - **Campaigns closed before the feature** have no `earning_ends_at` and are never touched by the job. The brand can end them with **End & refund**.
 

@@ -54,6 +54,15 @@ function sweep(): void
     ProcessRippleClosingsJob::dispatchSync();
 }
 
+/** What the brand's campaign page says about a campaign that is closing. */
+function expectClosingStage(User $brand, Campaign $campaign, ?string $stage, ?string $reason): void
+{
+    test()->actingAs($brand)->get(route('campaigns.brand.show', $campaign))
+        ->assertInertia(fn ($page) => $page
+            ->where('rippleClosingStage', $stage)
+            ->where('cancelBlockedReason', $reason));
+}
+
 it('keeps paying during the earning period, then ends the campaign and refunds the rest', function () {
     $brand = Flow::brand();
     [$campaign, $creator] = closedRipple($brand);
@@ -141,10 +150,17 @@ it('waits for a failing final view check, but not forever', function () {
     sweep();
     expect($campaign->fresh()->status)->toBe('closed');
 
+    // The page no longer promises earnings until a date that has passed.
+    $reason = 'The earning period has ended. We are checking the final views, then this campaign ends by itself and your unused budget is refunded.';
+    expectClosingStage($brand, $campaign, 'finishing', $reason);
+    Flow::expectAbort(403, $reason, fn () => $this->actingAs($brand)
+        ->post(route('campaigns.brand.cancel', $campaign)));
+
     $this->travel(2)->days();
     sweep();
     expect($campaign->fresh()->status)->toBe('completed')
         ->and($campaign->escrowTransaction()->first()->total_refunded)->toBe('950.00');
+    expectClosingStage($brand, $campaign, null, null);
 });
 
 it('reminds the brand once about unreviewed entries, then marks them not selected', function () {
@@ -254,10 +270,12 @@ it('waits for a hired creator who is still making content with the product', fun
         'terms_accepted_at' => now(),
     ]);
     Flow::close($brand, $campaign);
+    expectClosingStage($brand, $campaign, 'earning', 'Creators keep earning until '.now()->addDays(14)->toFormattedDayDateString().'. This campaign then ends by itself and your unused budget is refunded.');
 
     $this->travel(20)->days();
     sweep();
     expect($campaign->fresh()->status)->toBe('closed');
+    expectClosingStage($brand, $campaign, 'products', 'The earning period has ended, but a creator is still making content with your product. Once that job is settled, this campaign ends by itself and your unused budget is refunded.');
 
     $job->forceFill(['status' => ProductFulfillment::STATUS_CANCELLED])->save();
     sweep();
