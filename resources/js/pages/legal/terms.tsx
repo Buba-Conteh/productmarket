@@ -17,7 +17,7 @@ const sections = [
     },
     {
         title: '4. Accounts',
-        body: `You are responsible for maintaining the confidentiality of your login credentials and for all activities that occur under your account. Notify us immediately at support@trendko.com if you suspect unauthorised access. We reserve the right to terminate accounts that violate these Terms.`,
+        body: `You are responsible for maintaining the confidentiality of your login credentials and for all activities that occur under your account. Notify us immediately at info@trendnko.com if you suspect unauthorised access. We reserve the right to terminate accounts that violate these Terms.`,
     },
     {
         title: '5. Brand Subscriptions & Payments',
@@ -63,7 +63,7 @@ Ad usage rights (ownership transfer). A brand may mark a campaign as requiring a
     },
     {
         title: '15. Contact',
-        body: `Questions about these Terms? Email us at info@trendko.com or write to: Trendko, 4009 Cane Garden Dr, Raleigh, NC US.`,
+        body: `Questions about these Terms? Email us at info@trendnko.com or write to: Trendko, 4009 Cane Garden Dr, Raleigh, NC US.`,
     },
 ];
 

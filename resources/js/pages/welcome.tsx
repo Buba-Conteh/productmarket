@@ -64,7 +64,7 @@ export default function Welcome({
         name: 'Trendko',
         applicationCategory: 'BusinessApplication',
         operatingSystem: 'Web',
-        url: 'https://trendko.com',
+        url: 'https://www.trendnko.com',
         description:
             'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok, Instagram, and YouTube.',
         offers: {

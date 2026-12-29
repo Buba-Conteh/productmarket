@@ -26,7 +26,7 @@ Allow: /
 Crawl-delay: 1
 
 # Sitemap location
-Sitemap: https://trendko.com/sitemap.xml
+Sitemap: https://www.trendnko.com/sitemap.xml
 
 # Block known bad bots
 User-agent: AhrefsBot
