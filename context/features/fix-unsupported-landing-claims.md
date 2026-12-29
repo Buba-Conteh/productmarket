@@ -11,7 +11,8 @@ The product is in pilot, so the landing page must not show traction numbers the 
 - `welcome.tsx`: removed the hero stats (10K+ creators, $2.4M paid out, 99.9% accuracy); "Join thousands of brands and creators" is now a sales-focused line for brands that makes no claim about existing customers or results; "Most popular" badges now say "Recommended".
 - The fake `aggregateRating` structured data had already been removed in `75aae26`.
 - `CampaignService.php` & `campaigns/brand/show.tsx`: allowed `closed` campaigns to be ended/cancelled to refund unspent escrow (`remaining - owed`) without republishing first.
-- `terms.tsx`: updated Section 5 refund wording to reflect refunds on campaign completion or cancellation after earned payouts and accepted creator commitments are settled, and fixed the Section 15 contact typo (`info@trendko.com`).
+- `terms.tsx`: updated Section 5 refund wording to reflect refunds on campaign completion or cancellation after earned payouts and accepted creator commitments are settled.
+- Contact emails and site links: every address is `info@trendnko.com`, and the landing page search data and `robots.txt` sitemap use `https://www.trendnko.com`. The brand is Trendko, but the live domain has the extra "n"; `trendko.com` is not ours.
 
 ## Decisions
 

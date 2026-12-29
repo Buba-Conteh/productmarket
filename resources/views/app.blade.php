@@ -61,7 +61,7 @@
                         'contactPoint' => [
                             '@type' => 'ContactPoint',
                             'contactType' => 'Customer Support',
-                            'email' => 'support@trendko.com',
+                            'email' => 'info@trendnko.com',
                         ],
                     ],
                 ],
