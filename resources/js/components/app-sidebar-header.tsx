@@ -11,13 +11,13 @@ export function AppSidebarHeader({
     breadcrumbs?: BreadcrumbItemType[];
 }) {
     return (
-        <header className="flex h-16 shrink-0 items-center gap-4 border-b border-sidebar-border/60 bg-background/70 px-4 backdrop-blur-sm transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-14 md:px-6">
-            <div className="flex items-center gap-2">
-                <SidebarTrigger className="-ml-1" />
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-sidebar-border/60 bg-background/70 px-4 backdrop-blur-sm transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-14 md:gap-4 md:px-6">
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                <SidebarTrigger className="-ml-1 shrink-0" />
                 <Breadcrumbs breadcrumbs={breadcrumbs} />
             </div>
 
-            <div className="ml-auto flex items-center gap-2 md:gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-2 md:gap-3">
                 <div className="relative hidden items-center md:flex">
                     <Search className="absolute left-3 size-4 text-muted-foreground" />
                     <input

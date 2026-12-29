@@ -78,7 +78,7 @@ export function ConnectedAccountRow({ account }: Props) {
                 </div>
             </div>
 
-            <div className="flex gap-6 text-right text-sm">
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-left text-sm sm:gap-6 sm:text-right">
                 {metricsFor(account).map((metric) => (
                     <div key={metric.key}>
                         <p className="font-semibold">{metric.value}</p>

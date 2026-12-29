@@ -71,7 +71,7 @@ export function CreatorQuickViewDialog({
                     {/* Profile */}
                     <section className="space-y-4 rounded-xl bg-background p-4 pr-10 shadow-[0_2px_12px_rgba(0,0,0,0.08)] dark:bg-card dark:shadow-none">
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
+                            <div className="min-w-0">
                                 <DialogTitle className="sr-only">
                                     {creator.display_name}
                                 </DialogTitle>

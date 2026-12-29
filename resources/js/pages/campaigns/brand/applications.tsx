@@ -200,7 +200,7 @@ export default function CampaignApplications({
                 <div
                     role="tablist"
                     aria-label="Application status"
-                    className="inline-flex items-center gap-1 overflow-x-auto rounded-xl border bg-muted/50 p-1"
+                    className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border bg-muted/50 p-1"
                 >
                     {STATUS_TABS.map((tab) => {
                         const active = filters.status === tab.key;

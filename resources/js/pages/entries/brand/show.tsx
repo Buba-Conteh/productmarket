@@ -198,21 +198,21 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
                 </Button>
 
                 {/* Header */}
-                <div className="mb-6 flex items-start justify-between gap-4">
-                    <div className="space-y-2">
+                <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-2">
                         <div className="flex items-center gap-3">
-                            <div className="flex size-10 items-center justify-center rounded-full bg-muted">
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
                                 <User className="size-5 text-muted-foreground" />
                             </div>
-                            <div>
-                                <h1 className="text-xl font-semibold">
+                            <div className="min-w-0">
+                                <h1 className="truncate text-xl font-semibold">
                                     {entry.creator?.user?.name ??
                                         entry.creator?.display_name ??
                                         'Creator'}
                                 </h1>
                                 {entry.creator?.niches &&
                                     entry.creator.niches.length > 0 && (
-                                        <p className="text-sm text-muted-foreground">
+                                        <p className="truncate text-sm text-muted-foreground">
                                             {entry.creator.niches
                                                 .map((n) => n.name)
                                                 .join(', ')}
@@ -220,7 +220,7 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
                                     )}
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Badge variant="outline" className="capitalize">
                                 {entry.type}
                             </Badge>
@@ -230,7 +230,7 @@ export default function BrandEntryShow({ campaign, entry }: Props) {
 
                     {/* Action buttons */}
                     {isPending && (
-                        <div className="flex shrink-0 gap-2">
+                        <div className="flex flex-wrap gap-2 sm:shrink-0">
                             {/* Edit request dialog */}
                             <Dialog open={editOpen} onOpenChange={setEditOpen}>
                                 <DialogTrigger asChild>

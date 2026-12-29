@@ -95,6 +95,7 @@ export function CreatorVideoViewer({
                     <CreatorInviteButton
                         onInvite={onInvite}
                         fullyInvited={fullyInvited}
+                        className="shrink-0"
                     />
                 </div>
 

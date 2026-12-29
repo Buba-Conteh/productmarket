@@ -173,8 +173,8 @@ export default function AdminUserShow({
                 {/* Header Card */}
                 <Card>
                     <CardContent className="flex flex-wrap items-center justify-between gap-4 p-6">
-                        <div className="flex items-center gap-4">
-                            <Avatar className="size-14 border">
+                        <div className="flex min-w-0 items-center gap-4">
+                            <Avatar className="size-14 shrink-0 border">
                                 <AvatarImage
                                     src={user.avatar_url ?? undefined}
                                     alt={user.name}
@@ -184,7 +184,7 @@ export default function AdminUserShow({
                                 </AvatarFallback>
                             </Avatar>
 
-                            <div className="space-y-1">
+                            <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <h1 className="text-2xl font-semibold tracking-tight">
                                         {user.name}
@@ -204,7 +204,7 @@ export default function AdminUserShow({
                                         </span>
                                     ))}
                                 </div>
-                                <p className="text-sm text-muted-foreground">
+                                <p className="text-sm break-all text-muted-foreground">
                                     {user.email}
                                     {user.phone ? ` · ${user.phone}` : ''}
                                 </p>
@@ -329,7 +329,7 @@ export default function AdminUserShow({
                                         <Mail className="size-3.5" />
                                         Email
                                     </dt>
-                                    <dd className="mt-0.5 font-medium">
+                                    <dd className="mt-0.5 font-medium break-all">
                                         {user.email}
                                     </dd>
                                     <dd className="text-xs text-muted-foreground">

@@ -61,7 +61,10 @@ function MobileMenu({
                     <Menu className="size-5" />
                 </button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-72">
+            <SheetContent
+                side="right"
+                className="w-72 max-w-[calc(100vw-1rem)]"
+            >
                 <SheetHeader>
                     <SheetTitle>Menu</SheetTitle>
                 </SheetHeader>

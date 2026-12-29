@@ -174,7 +174,7 @@ export function CreatorProofPanel({ creator, compact = false }: Props) {
                         <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                             Sample videos ({videos.length})
                         </p>
-                        <div className="grid grid-cols-4 gap-2 sm:max-w-md">
+                        <div className="grid grid-cols-2 gap-2 sm:max-w-md sm:grid-cols-4">
                             {videos.map((video) => (
                                 <FeaturedVideoThumb
                                     key={video.id}
