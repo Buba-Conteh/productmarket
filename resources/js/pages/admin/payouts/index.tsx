@@ -246,12 +246,12 @@ export default function AdminPayoutsIndex({
                 </div>
 
                 {payouts.last_page > 1 && (
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                         <span>
                             Showing {payouts.from}–{payouts.to} of{' '}
                             {payouts.total}
                         </span>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1">
                             {payouts.links.map((link, i) => (
                                 <Button
                                     key={i}

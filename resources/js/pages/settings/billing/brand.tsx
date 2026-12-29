@@ -215,7 +215,7 @@ export default function BrandBillingSettings({
 
                 {/* Plan selection */}
                 <div>
-                    <div className="mb-4 flex items-center justify-between">
+                    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <Heading
                             variant="small"
                             title="Change plan"
@@ -223,7 +223,7 @@ export default function BrandBillingSettings({
                         />
 
                         {/* Interval toggle */}
-                        <div className="flex gap-1 rounded-full border p-0.5 text-sm">
+                        <div className="flex gap-1 self-start rounded-full border p-0.5 text-sm sm:self-auto">
                             {(['monthly', 'annual'] as const).map((i) => (
                                 <button
                                     key={i}
@@ -356,17 +356,17 @@ export default function BrandBillingSettings({
                                 {invoices.map((invoice) => (
                                     <div
                                         key={invoice.id}
-                                        className="flex items-center justify-between rounded-lg border px-4 py-3 text-sm"
+                                        className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
                                     >
-                                        <div>
+                                        <div className="min-w-0">
                                             <p className="font-medium">
                                                 {invoice.date}
                                             </p>
-                                            <p className="text-xs text-muted-foreground">
+                                            <p className="truncate text-xs text-muted-foreground">
                                                 {invoice.description}
                                             </p>
                                         </div>
-                                        <div className="flex items-center gap-3">
+                                        <div className="flex shrink-0 items-center gap-3">
                                             <span className="font-medium">
                                                 {invoice.total}
                                             </span>

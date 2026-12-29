@@ -83,7 +83,7 @@ export function CreatorDirectoryCard({
 
                 {/* Featured video strip */}
                 {strip.length > 0 ? (
-                    <div className="grid grid-cols-5 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                         {strip.map((video, index) => (
                             <FeaturedVideoThumb
                                 key={video.id}

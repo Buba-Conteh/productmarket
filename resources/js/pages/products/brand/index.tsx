@@ -387,8 +387,8 @@ export default function BrandProductIndex({
                                         {/* Tracking summary when shipped */}
                                         {f.tracking_number && (
                                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/25 px-3.5 py-2 text-xs">
-                                                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                                                    <Truck className="size-3.5 text-primary" />
+                                                <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 break-all text-muted-foreground">
+                                                    <Truck className="size-3.5 shrink-0 text-primary" />
                                                     <span className="font-medium text-foreground">
                                                         {f.carrier}
                                                     </span>{' '}
@@ -399,7 +399,7 @@ export default function BrandProductIndex({
                                                         href={f.tracking_url}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                                        className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
                                                     >
                                                         Track package
                                                         <ExternalLink className="size-3" />
@@ -421,7 +421,7 @@ export default function BrandProductIndex({
                                                         ? 'Review purchase receipt or accept content'
                                                         : 'Manage shipping, tracking, or content acceptance'}
                                             </span>
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
                                                 {isPendingReview && (
                                                     <Button
                                                         size="sm"

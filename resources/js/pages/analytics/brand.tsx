@@ -202,17 +202,17 @@ export default function BrandAnalytics({
                                     {top_creators.map((c, i) => (
                                         <div
                                             key={c.id}
-                                            className="flex items-center justify-between"
+                                            className="flex items-center justify-between gap-2"
                                         >
-                                            <div className="flex items-center gap-2">
-                                                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                                            <div className="flex min-w-0 items-center gap-2">
+                                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
                                                     {i + 1}
                                                 </span>
-                                                <span className="text-sm">
+                                                <span className="truncate text-sm">
                                                     {c.display_name}
                                                 </span>
                                             </div>
-                                            <span className="text-sm font-medium">
+                                            <span className="shrink-0 text-sm font-medium">
                                                 {Number(
                                                     c.total_views,
                                                 ).toLocaleString()}{' '}
@@ -233,25 +233,25 @@ export default function BrandAnalytics({
                     </CardHeader>
                     <CardContent>
                         <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
+                            <table className="w-full min-w-[540px] text-sm">
                                 <thead>
                                     <tr className="border-b text-left text-muted-foreground">
-                                        <th className="pb-2 font-medium">
+                                        <th className="pr-3 pb-2 font-medium">
                                             Campaign
                                         </th>
-                                        <th className="pb-2 font-medium">
+                                        <th className="px-2 pb-2 font-medium">
                                             Type
                                         </th>
-                                        <th className="pb-2 font-medium">
+                                        <th className="px-2 pb-2 font-medium">
                                             Status
                                         </th>
-                                        <th className="pb-2 text-right font-medium">
+                                        <th className="px-2 pb-2 text-right font-medium whitespace-nowrap">
                                             Entries
                                         </th>
-                                        <th className="pb-2 text-right font-medium">
+                                        <th className="px-2 pb-2 text-right font-medium whitespace-nowrap">
                                             Live
                                         </th>
-                                        <th className="pb-2 text-right font-medium">
+                                        <th className="pb-2 pl-2 text-right font-medium whitespace-nowrap">
                                             Paid Out
                                         </th>
                                     </tr>
@@ -259,13 +259,13 @@ export default function BrandAnalytics({
                                 <tbody className="divide-y">
                                     {campaigns.map((c) => (
                                         <tr key={c.id}>
-                                            <td className="py-2.5 font-medium">
+                                            <td className="py-2.5 pr-3 font-medium">
                                                 {c.title}
                                             </td>
-                                            <td className="py-2.5 capitalize">
+                                            <td className="px-2 py-2.5 capitalize">
                                                 {c.type}
                                             </td>
-                                            <td className="py-2.5">
+                                            <td className="px-2 py-2.5">
                                                 <Badge
                                                     variant="outline"
                                                     className="capitalize"
@@ -273,13 +273,13 @@ export default function BrandAnalytics({
                                                     {c.status}
                                                 </Badge>
                                             </td>
-                                            <td className="py-2.5 text-right">
+                                            <td className="px-2 py-2.5 text-right whitespace-nowrap">
                                                 {c.total_entries}
                                             </td>
-                                            <td className="py-2.5 text-right">
+                                            <td className="px-2 py-2.5 text-right whitespace-nowrap">
                                                 {c.live_count}
                                             </td>
-                                            <td className="py-2.5 text-right">
+                                            <td className="py-2.5 pl-2 text-right whitespace-nowrap">
                                                 $
                                                 {Number(
                                                     c.total_paid_out,

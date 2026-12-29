@@ -53,7 +53,7 @@ export default function CreatorMediaKit({ creator, entries }: Props) {
                 </div>
 
                 {/* Media kit body */}
-                <div className="space-y-6 rounded-xl border bg-card p-8 shadow-sm print:border-0 print:shadow-none">
+                <div className="space-y-6 rounded-xl border bg-card p-4 shadow-sm sm:p-8 print:border-0 print:shadow-none">
                     {/* Header */}
                     <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
                         <Avatar className="size-20 shrink-0">
@@ -99,7 +99,7 @@ export default function CreatorMediaKit({ creator, entries }: Props) {
                     <Separator />
 
                     {/* Key stats */}
-                    <div className="grid grid-cols-3 gap-4 text-center">
+                    <div className="grid grid-cols-1 gap-4 text-center sm:grid-cols-3">
                         <div>
                             <p className="text-2xl font-bold">
                                 {formatCount(creator.total_views)}

@@ -54,7 +54,7 @@ export function CreatorQuickViewDialog({
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent
                 overlayClassName="bg-black/30 backdrop-blur-[2px]"
-                className="gap-0 overflow-visible rounded-2xl border-0 bg-background p-0 shadow-2xl sm:max-w-3xl dark:ring-1 dark:ring-white/10"
+                className="gap-0 overflow-visible rounded-2xl border-0 bg-background p-0 shadow-2xl sm:max-w-3xl sm:p-0 dark:ring-1 dark:ring-white/10"
             >
                 <CreatorNavArrow
                     side="left"
@@ -71,7 +71,7 @@ export function CreatorQuickViewDialog({
                     {/* Profile */}
                     <section className="space-y-4 rounded-xl bg-background p-4 pr-10 shadow-[0_2px_12px_rgba(0,0,0,0.08)] dark:bg-card dark:shadow-none">
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
+                            <div className="min-w-0">
                                 <DialogTitle className="sr-only">
                                     {creator.display_name}
                                 </DialogTitle>

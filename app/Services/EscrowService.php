@@ -222,13 +222,29 @@ final readonly class EscrowService
     }
 
     /**
+     * Record money already refunded from a deposit whose campaign has ended.
+     * Payouts still owed keep their money in it. Call inside a transaction.
+     */
+    public function recordRefund(EscrowTransaction $deposit, string $amount, ?string $refundId): void
+    {
+        $deposit = EscrowTransaction::whereKey($deposit->getKey())->lockForUpdate()->firstOrFail();
+
+        $deposit->total_refunded = bcadd((string) $deposit->total_refunded, $amount, 2);
+        $deposit->stripe_refund_id = $refundId ?? $deposit->stripe_refund_id;
+        $deposit->refunded_at = now();
+        $this->settle($deposit);
+        $deposit->save();
+    }
+
+    /**
      * Refund part of a deposit to the brand's card. Returns the Stripe refund
      * ID, or null for placeholder deposits (escrow stub mode), which hold no
-     * real money.
+     * real money. Pass an idempotency key when the refund may be sent again
+     * after a failure, so Stripe never makes it twice.
      *
      * @throws ApiErrorException when Stripe refuses the refund
      */
-    public function refundToBrand(EscrowTransaction $deposit, string $amount): ?string
+    public function refundToBrand(EscrowTransaction $deposit, string $amount, ?string $idempotencyKey = null): ?string
     {
         // Placeholder IDs are set by publish() in escrow stub mode.
         if (str_starts_with((string) $deposit->stripe_payment_intent_id, 'pending_')) {
@@ -247,7 +263,7 @@ final readonly class EscrowService
                 'campaign_id' => $deposit->campaign_id,
                 'escrow_id' => $deposit->id,
             ],
-        ]);
+        ], $idempotencyKey === null ? [] : ['idempotency_key' => $idempotencyKey]);
 
         return $refund->id;
     }

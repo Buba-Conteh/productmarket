@@ -1,5 +1,6 @@
 import {
     Calendar,
+    CalendarClock,
     CheckCircle2,
     ExternalLink,
     Eye,
@@ -78,6 +79,11 @@ function platformStatusChip(platform: EntryPlatform): {
  * metrics, key dates/details, payouts, and edit request history.
  */
 export function EntrySidebar({ entry }: Props) {
+    const earningEndsAt =
+        entry.campaign?.status === 'closed'
+            ? (entry.campaign.ripple_details?.earning_ends_at ?? null)
+            : null;
+
     return (
         <div className="space-y-4 lg:sticky lg:top-6">
             {/* Platforms & reach */}
@@ -190,6 +196,18 @@ export function EntrySidebar({ entry }: Props) {
                             </span>
                             <span className="font-medium tabular-nums">
                                 {formatDate(entry.live_at)}
+                            </span>
+                        </div>
+                    )}
+
+                    {earningEndsAt && (
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 text-muted-foreground">
+                                <CalendarClock className="size-3.5" />
+                                Last earning day
+                            </span>
+                            <span className="font-medium tabular-nums">
+                                {formatDate(earningEndsAt)}
                             </span>
                         </div>
                     )}

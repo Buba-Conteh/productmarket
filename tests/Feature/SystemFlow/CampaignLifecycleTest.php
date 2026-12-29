@@ -515,6 +515,44 @@ it('cancels a draft without any escrow movement', function () {
         ->and(EscrowTransaction::count())->toBe(0);
 });
 
+it('refunds unused escrow when a closed campaign is cancelled while keeping owed payouts covered (real Stripe mode)', function () {
+    $brand = Flow::brand();
+    $stripe = Flow::useRealEscrow($brand, 'pi_test_closed_refund');
+    $campaign = Flow::launch($brand, 'ripple', ['initial_fee' => '300']); // $1,000 budget
+    $creator = Flow::creator('No Bank Yet', payoutReady: false);
+    Flow::approveRipple($brand, Flow::submitEntry($creator, $campaign)); // $300 owed
+
+    Flow::close($brand, $campaign);
+    expect($campaign->fresh()->status)->toBe('closed');
+
+    // If Stripe rejects the refund, the campaign rolls back to closed.
+    $stripe->replyOnce('/v1/refunds', ['error' => [
+        'type' => 'invalid_request_error',
+        'code' => 'balance_insufficient',
+        'message' => 'Your Stripe balance is too low to refund this payment.',
+    ]], 400);
+    Flow::expectAbort(422, "We couldn't refund the campaign budget, so the campaign has not been cancelled. Please try again in a few minutes.", fn () => $this->actingAs($brand)
+        ->post(route('campaigns.brand.cancel', $campaign)));
+
+    $escrow = $campaign->escrowTransaction()->first();
+    expect($campaign->fresh()->status)->toBe('closed')
+        ->and($escrow->status)->toBe('held')
+        ->and($escrow->total_refunded)->toBe('0.00');
+
+    // Once Stripe accepts, the unspent $700 is refunded and $300 owed stays in escrow.
+    Flow::cancel($brand, $campaign);
+
+    $escrow->refresh();
+    $refunds = $stripe->callsTo('/v1/refunds', 'POST');
+    expect($campaign->fresh()->status)->toBe('cancelled')
+        ->and($escrow->status)->toBe('refunded')
+        ->and($escrow->total_refunded)->toBe('700.00')
+        ->and($escrow->stripe_refund_id)->toStartWith('re_fake_')
+        ->and($refunds)->toHaveCount(2)
+        ->and($refunds[1]['params']['amount'])->toBe(70000);
+    Notification::assertSentTo($creator->user, CampaignCancelled::class);
+});
+
 // ── What creators see ────────────────────────────────────────────────────
 
 it('shows creators only live campaigns and filters them by type', function () {

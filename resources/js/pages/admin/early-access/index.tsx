@@ -48,13 +48,17 @@ export default function AdminEarlyAccessIndex({
         <>
             <Head title="Early Access — Admin" />
 
-            <div className="space-y-6 p-6">
-                <div className="flex items-center justify-between">
+            <div className="space-y-6 p-4 sm:p-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <Heading
                         title="Early Access Waitlist"
                         description={`${signups.total.toLocaleString()} signup${signups.total !== 1 ? 's' : ''}`}
                     />
-                    <Button asChild variant="outline" className="gap-2">
+                    <Button
+                        asChild
+                        variant="outline"
+                        className="gap-2 self-start sm:self-auto"
+                    >
                         <a href={exportWaitlist.url()}>
                             <Download className="size-4" />
                             Export CSV
@@ -111,12 +115,12 @@ export default function AdminEarlyAccessIndex({
                 </div>
 
                 {signups.last_page > 1 && (
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                         <span>
                             Showing {signups.from}–{signups.to} of{' '}
                             {signups.total}
                         </span>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1">
                             {signups.links.map((link, i) => (
                                 <Button
                                     key={i}

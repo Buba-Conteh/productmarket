@@ -303,7 +303,7 @@ export default function CreatorBillingSettings({
                 {isOnPro && subscription && !isCancelling && (
                     <>
                         <Separator />
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                                 <p className="text-sm font-medium">
                                     Cancel subscription
@@ -313,7 +313,7 @@ export default function CreatorBillingSettings({
                                     your billing period.
                                 </p>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 <Button
                                     variant="outline"
                                     size="sm"

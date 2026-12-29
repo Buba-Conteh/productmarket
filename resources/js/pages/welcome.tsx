@@ -14,49 +14,25 @@ import {
     Users,
     Zap,
 } from 'lucide-react';
+import { WelcomeFaq } from '@/components/welcome/welcome-faq';
 import { WelcomeNavbar } from '@/components/welcome/welcome-navbar';
+import { faqPageSchema, welcomeFaqItems } from '@/lib/welcome-faq';
 import { login, register } from '@/routes';
 
 export default function Welcome({
     canRegister = true,
     creatorSubscriptionsEnabled = true,
+    rippleEarningDays = null,
 }: {
     canRegister?: boolean;
     creatorSubscriptionsEnabled?: boolean;
+    /** Days closed Ripple campaigns keep earning; null when their refund isn't automatic. */
+    rippleEarningDays?: number | null;
 }) {
     const { auth } = usePage().props;
     const user = (auth as { user?: { name: string } }).user;
 
-    const faqSchema = {
-        '@context': 'https://schema.org',
-        '@type': 'FAQPage',
-        mainEntity: [
-            {
-                '@type': 'Question',
-                name: 'What is Trendko?',
-                acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Trendko is a viral content marketing platform that connects brands with creators through verified campaigns (Contest, Ripple, and Pitch). We pull real view counts from platform APIs instead of relying on creator self-reporting.',
-                },
-            },
-            {
-                '@type': 'Question',
-                name: 'How do I earn money as a creator?',
-                acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Join campaigns that match your niche, create content, and post it on your social platforms. Earnings are based on verified view counts pulled every 6 hours from TikTok, Instagram, and YouTube APIs.',
-                },
-            },
-            {
-                '@type': 'Question',
-                name: 'Is my payment protected?',
-                acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Yes. All campaign funds are held in Stripe escrow before going live. As a creator, you only receive payment after verification. Brands only pay for verified performance.',
-                },
-            },
-        ],
-    };
+    const faqItems = welcomeFaqItems(rippleEarningDays);
 
     const softwareAppSchema = {
         '@context': 'https://schema.org',
@@ -64,7 +40,7 @@ export default function Welcome({
         name: 'Trendko',
         applicationCategory: 'BusinessApplication',
         operatingSystem: 'Web',
-        url: 'https://trendko.com',
+        url: 'https://www.trendnko.com',
         description:
             'Verified creator marketing platform connecting brands with creators through Contest, Ripple, and Pitch campaigns with real, API-verified view counts from TikTok, Instagram, and YouTube.',
         offers: {
@@ -80,7 +56,7 @@ export default function Welcome({
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{
-                        __html: JSON.stringify(faqSchema),
+                        __html: JSON.stringify(faqPageSchema(faqItems)),
                     }}
                 />
                 <script
@@ -107,7 +83,7 @@ export default function Welcome({
                 />
 
                 {/* ── Hero ── */}
-                <section className="relative overflow-hidden bg-gray-950 pt-32 pb-24 text-white">
+                <section className="relative overflow-hidden bg-gray-950 pt-32 pb-20 text-white sm:pt-36 sm:pb-24">
                     {/* Background grid */}
                     <div
                         className="absolute inset-0 opacity-[0.04]"
@@ -168,25 +144,28 @@ export default function Welcome({
                             )}
                         </div>
 
-                        {/* Stats row */}
-                        <div className="mt-20 grid grid-cols-3 gap-8 border-t border-white/10 pt-12 sm:grid-cols-3">
+                        {/* Proof strip */}
+                        <div className="mt-14 grid gap-6 border-t border-white/10 pt-8 sm:grid-cols-3">
                             {[
-                                { value: '10K+', label: 'Active creators' },
                                 {
-                                    value: '$2.4M',
-                                    label: 'Paid out to creators',
+                                    title: 'Stripe escrow',
+                                    desc: 'Campaign funds locked before launch',
                                 },
                                 {
-                                    value: '99.9%',
-                                    label: 'View tracking accuracy',
+                                    title: 'Every 6 hours',
+                                    desc: 'Verified view sync from platform APIs',
                                 },
-                            ].map((s) => (
-                                <div key={s.label}>
-                                    <div className="text-3xl font-bold text-white sm:text-4xl">
-                                        {s.value}
+                                {
+                                    title: 'Free to join',
+                                    desc: 'Create a brand or creator account',
+                                },
+                            ].map((item) => (
+                                <div key={item.title}>
+                                    <div className="text-base font-semibold text-white">
+                                        {item.title}
                                     </div>
-                                    <div className="mt-1 text-sm text-gray-500">
-                                        {s.label}
+                                    <div className="mt-1 text-sm text-gray-400">
+                                        {item.desc}
                                     </div>
                                 </div>
                             ))}
@@ -215,7 +194,10 @@ export default function Welcome({
                 </div>
 
                 {/* ── How it works ── */}
-                <section id="how-it-works" className="py-24 dark:bg-gray-950">
+                <section
+                    id="how-it-works"
+                    className="scroll-mt-16 py-24 dark:bg-gray-950"
+                >
                     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
                         <div className="mb-14 text-center">
                             <p className="mb-3 text-sm font-semibold tracking-widest text-orange-500 uppercase">
@@ -232,7 +214,7 @@ export default function Welcome({
 
                         <div className="grid gap-6 sm:grid-cols-3">
                             {/* Contest */}
-                            <div className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-8 transition-shadow hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                            <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white p-8 transition-shadow hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
                                 <div className="mb-5 inline-flex size-12 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/50">
                                     <Trophy className="size-5 text-amber-500" />
                                 </div>
@@ -245,7 +227,7 @@ export default function Welcome({
                                     publicly. Best organic reach, zero wasted
                                     spend.
                                 </p>
-                                <ul className="space-y-2 text-sm text-gray-600 dark:text-gray-300">
+                                <ul className="mb-6 space-y-2 text-sm text-gray-600 dark:text-gray-300">
                                     {[
                                         'Winner-takes-most prize pool',
                                         'Optional runner-up prizes',
@@ -261,19 +243,21 @@ export default function Welcome({
                                         </li>
                                     ))}
                                 </ul>
-                                <div className="mt-6 inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+                                <div className="mt-auto self-start rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
                                     Best for awareness campaigns
                                 </div>
                             </div>
 
                             {/* Ripple */}
-                            <div className="group relative overflow-hidden rounded-2xl border border-orange-200 bg-orange-500 p-8 text-white shadow-xl shadow-orange-500/20">
+                            <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-orange-200 bg-orange-500 p-8 text-white shadow-xl shadow-orange-500/20">
                                 <div className="absolute right-0 bottom-0 size-48 translate-x-12 translate-y-12 rounded-full bg-white/5" />
-                                <div className="mb-5 inline-flex size-12 items-center justify-center rounded-xl bg-white/20">
-                                    <TrendingUp className="size-5 text-white" />
-                                </div>
-                                <div className="mb-3 inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">
-                                    Most popular
+                                <div className="mb-5 flex items-start justify-between gap-3">
+                                    <div className="inline-flex size-12 items-center justify-center rounded-xl bg-white/20">
+                                        <TrendingUp className="size-5 text-white" />
+                                    </div>
+                                    <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">
+                                        Recommended
+                                    </span>
                                 </div>
                                 <h3 className="mb-2 text-xl font-semibold">
                                     Ripple
@@ -284,7 +268,7 @@ export default function Welcome({
                                     keeps earning as long as it keeps
                                     performing.
                                 </p>
-                                <ul className="space-y-2 text-sm text-orange-100">
+                                <ul className="mb-6 space-y-2 text-sm text-orange-100">
                                     {[
                                         'Upfront fee on approval',
                                         'Automatic milestone payouts',
@@ -300,13 +284,13 @@ export default function Welcome({
                                         </li>
                                     ))}
                                 </ul>
-                                <div className="mt-6 inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-medium">
+                                <div className="mt-auto self-start rounded-full bg-white/20 px-3 py-1 text-xs font-medium">
                                     Best for performance campaigns
                                 </div>
                             </div>
 
                             {/* Pitch */}
-                            <div className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-8 transition-shadow hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                            <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white p-8 transition-shadow hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
                                 <div className="mb-5 inline-flex size-12 items-center justify-center rounded-xl bg-violet-50 dark:bg-violet-950/50">
                                     <Megaphone className="size-5 text-violet-500" />
                                 </div>
@@ -319,7 +303,7 @@ export default function Welcome({
                                     Accept the bid that fits — you only pay when
                                     you approve.
                                 </p>
-                                <ul className="space-y-2 text-sm text-gray-600 dark:text-gray-300">
+                                <ul className="mb-6 space-y-2 text-sm text-gray-600 dark:text-gray-300">
                                     {[
                                         'Creator proposes bid & concept',
                                         'Brand approves or rejects',
@@ -335,7 +319,7 @@ export default function Welcome({
                                         </li>
                                     ))}
                                 </ul>
-                                <div className="mt-6 inline-block rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950/50 dark:text-violet-400">
+                                <div className="mt-auto self-start rounded-full bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950/50 dark:text-violet-400">
                                     Best for product partnerships
                                 </div>
                             </div>
@@ -344,7 +328,7 @@ export default function Welcome({
                 </section>
 
                 {/* ── Why us ── */}
-                <section className="bg-gray-50 py-24 dark:bg-gray-900">
+                <section className="overflow-x-clip bg-gray-50 py-24 dark:bg-gray-900">
                     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
                         <div className="grid gap-16 lg:grid-cols-2 lg:items-center">
                             <div>
@@ -414,9 +398,14 @@ export default function Welcome({
                                     <div className="border-b border-gray-100 px-6 py-4 dark:border-gray-700">
                                         <div className="flex items-center justify-between">
                                             <div>
-                                                <p className="text-xs text-gray-500">
-                                                    Live view count
-                                                </p>
+                                                <div className="flex items-center gap-2">
+                                                    <p className="text-xs text-gray-500">
+                                                        Live view count
+                                                    </p>
+                                                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                                                        Sample preview
+                                                    </span>
+                                                </div>
                                                 <p className="text-2xl font-bold">
                                                     1,248,302
                                                 </p>
@@ -488,7 +477,7 @@ export default function Welcome({
                                 </div>
 
                                 {/* Floating badge */}
-                                <div className="absolute -top-4 -right-4 flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 shadow-lg dark:border-gray-700 dark:bg-gray-800">
+                                <div className="absolute -top-4 right-3 flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 shadow-lg sm:-right-4 dark:border-gray-700 dark:bg-gray-800">
                                     <Play className="size-3.5 fill-orange-500 text-orange-500" />
                                     <span className="text-xs font-medium">
                                         Milestone hit — payout sent
@@ -500,7 +489,10 @@ export default function Welcome({
                 </section>
 
                 {/* ── For Brands ── */}
-                <section id="for-brands" className="py-24 dark:bg-gray-950">
+                <section
+                    id="for-brands"
+                    className="scroll-mt-16 py-24 dark:bg-gray-950"
+                >
                     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
                         <div className="mb-14 text-center">
                             <p className="mb-3 text-sm font-semibold tracking-widest text-orange-500 uppercase">
@@ -558,10 +550,72 @@ export default function Welcome({
                     </div>
                 </section>
 
+                {/* ── For Creators ── */}
+                <section
+                    id="for-creators"
+                    className="scroll-mt-16 bg-gray-50 py-24 dark:bg-gray-900"
+                >
+                    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                        <div className="mb-14 text-center">
+                            <p className="mb-3 text-sm font-semibold tracking-widest text-violet-600 uppercase dark:text-violet-400">
+                                For creators
+                            </p>
+                            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+                                Turn real views into real payouts
+                            </h2>
+                            <p className="mx-auto mt-4 max-w-xl text-gray-500 dark:text-gray-400">
+                                No cold DMs, no chasing invoices. Pick briefs
+                                that fit your audience, publish your content,
+                                and get paid through Stripe as views roll in.
+                            </p>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            {[
+                                {
+                                    step: '01',
+                                    title: 'Connect your socials',
+                                    desc: 'Link your TikTok, Instagram, or YouTube account so your views are verified automatically.',
+                                },
+                                {
+                                    step: '02',
+                                    title: 'Pick a campaign',
+                                    desc: 'Browse open Contest, Ripple, and Pitch briefs that match your niche and style.',
+                                },
+                                {
+                                    step: '03',
+                                    title: 'Create & publish',
+                                    desc: 'Submit your video for brand review, then post it live once approved.',
+                                },
+                                {
+                                    step: '04',
+                                    title: 'Earn automatically',
+                                    desc: 'Contest prizes, Pitch payments, and Ripple view milestones are paid from escrow via Stripe Connect.',
+                                },
+                            ].map(({ step, title, desc }) => (
+                                <div
+                                    key={step}
+                                    className="relative rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-950"
+                                >
+                                    <div className="mb-4 text-5xl font-bold text-violet-100 dark:text-violet-950/70">
+                                        {step}
+                                    </div>
+                                    <h3 className="mb-2 text-base font-semibold">
+                                        {title}
+                                    </h3>
+                                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                                        {desc}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+
                 {/* ── Pricing ── */}
                 <section
                     id="pricing"
-                    className="bg-gray-50 py-24 dark:bg-gray-900"
+                    className="scroll-mt-16 bg-white py-24 dark:bg-gray-950"
                 >
                     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
                         <div className="mb-14 text-center">
@@ -578,7 +632,7 @@ export default function Welcome({
                         </div>
 
                         {/* Brand plans */}
-                        <div className="mb-6">
+                        <div className="mb-10">
                             <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-widest text-gray-500 uppercase dark:text-gray-400">
                                 <Users className="size-4" />
                                 Brand plans
@@ -630,15 +684,15 @@ export default function Welcome({
                                     }) => (
                                         <div
                                             key={name}
-                                            className={`relative rounded-2xl border p-6 ${
+                                            className={`relative flex flex-col rounded-2xl border p-6 ${
                                                 highlight
                                                     ? 'border-orange-300 bg-orange-500 text-white shadow-xl shadow-orange-500/20 dark:border-orange-600'
-                                                    : 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800'
+                                                    : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
                                             }`}
                                         >
                                             {highlight && (
                                                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gray-900 px-3 py-0.5 text-xs font-medium text-white">
-                                                    Most popular
+                                                    Recommended
                                                 </div>
                                             )}
                                             <div className="mb-4">
@@ -686,8 +740,12 @@ export default function Welcome({
                                             </ul>
                                             {canRegister && (
                                                 <Link
-                                                    href={register()}
-                                                    className={`block rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors ${
+                                                    href={register.url({
+                                                        query: {
+                                                            role: 'brand',
+                                                        },
+                                                    })}
+                                                    className={`mt-auto block rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors ${
                                                         highlight
                                                             ? 'bg-white text-orange-600 hover:bg-orange-50'
                                                             : 'bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600'
@@ -708,13 +766,20 @@ export default function Welcome({
                                 <Play className="size-4" />
                                 Creator plans
                             </h3>
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div
+                                className={
+                                    creatorSubscriptionsEnabled
+                                        ? 'grid gap-4 sm:grid-cols-2'
+                                        : 'grid max-w-md gap-4'
+                                }
+                            >
                                 {(creatorSubscriptionsEnabled
                                     ? [
                                           {
                                               name: 'Free',
                                               price: '$0',
                                               desc: 'Browse and enter',
+                                              cta: 'Join free',
                                               features: [
                                                   'Browse all campaigns',
                                                   'Unlimited entries',
@@ -727,6 +792,7 @@ export default function Welcome({
                                               name: 'Creator Pro',
                                               price: '$9',
                                               desc: 'Stand out to brands',
+                                              cta: 'Get Creator Pro',
                                               features: [
                                                   'Everything in Free',
                                                   'Priority discovery in search',
@@ -741,6 +807,7 @@ export default function Welcome({
                                               name: 'Creator',
                                               price: '$0',
                                               desc: 'Everything included, free',
+                                              cta: 'Join free',
                                               features: [
                                                   'Browse all campaigns',
                                                   'Unlimited entries',
@@ -756,15 +823,16 @@ export default function Welcome({
                                         name,
                                         price,
                                         desc,
+                                        cta,
                                         features,
                                         highlight,
                                     }) => (
                                         <div
                                             key={name}
-                                            className={`rounded-2xl border p-6 ${
+                                            className={`flex flex-col rounded-2xl border p-6 ${
                                                 highlight
                                                     ? 'border-violet-200 bg-violet-50 dark:border-violet-800 dark:bg-violet-950/30'
-                                                    : 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800'
+                                                    : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
                                             }`}
                                         >
                                             <div className="mb-4">
@@ -796,14 +864,18 @@ export default function Welcome({
                                             </ul>
                                             {canRegister && (
                                                 <Link
-                                                    href={register()}
-                                                    className={`block rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors ${
+                                                    href={register.url({
+                                                        query: {
+                                                            role: 'creator',
+                                                        },
+                                                    })}
+                                                    className={`mt-auto block rounded-lg px-4 py-2 text-center text-sm font-medium transition-colors ${
                                                         highlight
                                                             ? 'bg-violet-600 text-white hover:bg-violet-700'
-                                                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
+                                                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'
                                                     }`}
                                                 >
-                                                    Join free
+                                                    {cta}
                                                 </Link>
                                             )}
                                         </div>
@@ -813,6 +885,8 @@ export default function Welcome({
                         </div>
                     </div>
                 </section>
+
+                <WelcomeFaq items={faqItems} />
 
                 {/* ── CTA banner ── */}
                 <section className="bg-gray-950 py-24">
@@ -825,8 +899,10 @@ export default function Welcome({
                             </span>
                         </h2>
                         <p className="mb-10 text-gray-400">
-                            Join thousands of brands and creators already on
-                            Trendko. Free to start — no credit card required.
+                            Grow your sales with creators your customers already
+                            trust. Launch a campaign, let them put your product
+                            in the spotlight, and watch the verified views roll
+                            in. Creating an account is free.
                         </p>
                         {canRegister && (
                             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
@@ -875,19 +951,29 @@ export default function Welcome({
                                     How it works
                                 </a>
                                 <a
+                                    href="#for-brands"
+                                    className="hover:text-gray-300"
+                                >
+                                    For brands
+                                </a>
+                                <a
+                                    href="#for-creators"
+                                    className="hover:text-gray-300"
+                                >
+                                    For creators
+                                </a>
+                                <a
                                     href="#pricing"
                                     className="hover:text-gray-300"
                                 >
                                     Pricing
                                 </a>
-                                {canRegister && (
-                                    <Link
-                                        href={login()}
-                                        className="hover:text-gray-300"
-                                    >
-                                        Log in
-                                    </Link>
-                                )}
+                                <Link
+                                    href={login()}
+                                    className="hover:text-gray-300"
+                                >
+                                    Log in
+                                </Link>
                                 {canRegister && (
                                     <Link
                                         href={register()}

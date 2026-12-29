@@ -13,6 +13,7 @@ use App\Models\EscrowTransaction;
 use App\Models\PlatformSetting;
 use App\Notifications\CampaignCancelled;
 use App\Notifications\CampaignClosed;
+use App\Services\Social\ViewSyncService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -25,7 +26,19 @@ use Stripe\Exception\ApiErrorException;
 final class CampaignService
 {
     /** @var list<string> */
-    private const array CANCELLABLE_STATUSES = ['draft', 'active', 'pending_escrow'];
+    private const array CANCELLABLE_STATUSES = ['draft', 'active', 'closed', 'pending_escrow'];
+
+    /** Closed Ripple campaign: live posts still earn. */
+    public const string CLOSING_EARNING = 'earning';
+
+    /** Earning period over, but a hired creator still has to deliver. */
+    public const string CLOSING_PRODUCTS = 'products';
+
+    /** Earning period over: final view check, then the refund. */
+    public const string CLOSING_FINISHING = 'finishing';
+
+    /** Longest the view check before a cancellation may start new requests. */
+    private const int FINAL_VIEW_CHECK_SECONDS = 15;
 
     public function __construct(
         private readonly ProductFulfillmentService $productFulfillment,
@@ -163,6 +176,12 @@ final class CampaignService
                 'published_at' => now(),
             ]);
 
+            // Decided at publish, so campaigns already live keep running
+            // past their deadline as they did before.
+            if ($campaign->type === 'ripple' && config('features.ripple_closing_refund')) {
+                $campaign->rippleDetails()->update(['auto_close_at_deadline' => true]);
+            }
+
             return $campaign->fresh();
         });
 
@@ -178,12 +197,30 @@ final class CampaignService
 
     /**
      * Close a campaign — stops accepting new entries.
+     *
+     * With the closing refund on, closing a Ripple campaign also starts its
+     * earning period; RippleClosingService ends it and refunds the unused
+     * budget afterwards.
      */
     public function close(Campaign $campaign): Campaign
     {
         abort_unless($campaign->status === 'active', 403, 'Only active campaigns can be closed.');
 
-        $campaign->update(['status' => 'closed']);
+        DB::transaction(function () use ($campaign): void {
+            $this->lockTerms($campaign);
+
+            // Conditional, so a cancel that committed after this campaign was
+            // loaded isn't overwritten.
+            $closed = Campaign::whereKey($campaign->id)->where('status', 'active')->update(['status' => 'closed']);
+            abort_unless($closed === 1, 403, 'Only active campaigns can be closed.');
+
+            if ($campaign->type === 'ripple' && config('features.ripple_closing_refund')) {
+                $campaign->rippleDetails()->update([
+                    'earning_ends_at' => now()->addDays(PlatformSetting::current()->days('ripple_earning_days')),
+                    'review_reminder_sent_at' => null,
+                ]);
+            }
+        });
 
         $fresh = $campaign->fresh();
 
@@ -211,6 +248,16 @@ final class CampaignService
             'Only closed or cancelled campaigns can be republished.'
         );
 
+        // It would be closed again within the hour.
+        abort_if(
+            $campaign->rippleDetails?->auto_close_at_deadline
+                && $campaign->deadline?->isPast(),
+            422,
+            'The deadline for this campaign has passed. Set a new deadline before republishing it.'
+        );
+
+        $wasClosed = $campaign->status === 'closed';
+
         // A cancelled campaign had its escrow refunded, so republishing must
         // collect a deposit again — only what its earlier deposits no longer
         // cover. Charge before opening the transaction.
@@ -224,7 +271,19 @@ final class CampaignService
             }
         }
 
-        return DB::transaction(function () use ($campaign, $escrowAmount, $paymentIntentId) {
+        return DB::transaction(function () use ($campaign, $escrowAmount, $paymentIntentId, $wasClosed) {
+            // A closed Ripple campaign may have ended since it was loaded; its
+            // budget is then on its way back to the brand.
+            if ($wasClosed) {
+                $this->lockTerms($campaign);
+
+                abort_unless(
+                    Campaign::whereKey($campaign->id)->lockForUpdate()->value('status') === 'closed',
+                    403,
+                    'This campaign has ended and can no longer be republished.'
+                );
+            }
+
             if ($paymentIntentId !== null) {
                 EscrowTransaction::create([
                     'campaign_id' => $campaign->id,
@@ -240,8 +299,60 @@ final class CampaignService
 
             $campaign->update(['status' => 'active']);
 
+            if ($campaign->type === 'ripple') {
+                $campaign->rippleDetails()->update(['earning_ends_at' => null, 'review_reminder_sent_at' => null]);
+            }
+
             return $campaign->fresh();
         });
+    }
+
+    /**
+     * Why the brand can't cancel (or end) this campaign right now, or null
+     * when it can.
+     *
+     *  - An ended contest with entries awaiting a decision: creators did the
+     *    work, so the prize can't go back to the brand until it decides.
+     *  - A closed Ripple campaign in its earning period: creators were told
+     *    they earn until then, and it refunds itself afterwards.
+     */
+    public function cancelBlockedReason(Campaign $campaign): ?string
+    {
+        if ($campaign->type === 'contest') {
+            $ended = $campaign->status === 'closed'
+                || ($campaign->status === 'active' && $campaign->deadline?->isPast());
+
+            return $ended && $campaign->entries()->where('status', 'pending_review')->exists()
+                ? 'This contest has ended and creators are waiting for a result. Pick a winner, or reject the remaining entries to get your prize money back.'
+                : null;
+        }
+
+        return match ($this->rippleClosingStage($campaign)) {
+            self::CLOSING_EARNING => "Creators keep earning until {$campaign->rippleDetails->earning_ends_at->toFormattedDayDateString()}. This campaign then ends by itself and your unused budget is refunded.",
+            self::CLOSING_PRODUCTS => 'The earning period has ended, but a creator is still making content with your product. Once that job is settled, this campaign ends by itself and your unused budget is refunded.',
+            self::CLOSING_FINISHING => 'The earning period has ended. We are checking the final views, then this campaign ends by itself and your unused budget is refunded.',
+            default => null,
+        };
+    }
+
+    /**
+     * Where a closed Ripple campaign with an earning period stands, or null
+     * for any other campaign. It stays closed for a while after the period
+     * ends: RippleClosingService runs hourly and waits for product jobs and
+     * the final view check.
+     */
+    public function rippleClosingStage(Campaign $campaign): ?string
+    {
+        $endsAt = $campaign->type === 'ripple' && $campaign->status === 'closed'
+            ? $campaign->rippleDetails?->earning_ends_at
+            : null;
+
+        return match (true) {
+            $endsAt === null => null,
+            $endsAt->isFuture() => self::CLOSING_EARNING,
+            $campaign->hasOpenProductJobs() => self::CLOSING_PRODUCTS,
+            default => self::CLOSING_FINISHING,
+        };
     }
 
     /**
@@ -263,6 +374,11 @@ final class CampaignService
             403,
             'This campaign cannot be cancelled.'
         );
+
+        $blocked = $this->cancelBlockedReason($campaign);
+        abort_if($blocked !== null, 403, (string) $blocked);
+
+        $this->recordFinalViews($campaign);
 
         $claim = DB::transaction(fn (): array => $this->claimCancellation($campaign));
 
@@ -354,6 +470,38 @@ final class CampaignService
     }
 
     /**
+     * Check the views of a Ripple campaign's live posts before it is
+     * cancelled, so milestones reached since the last scheduled sync are paid
+     * rather than refunded. A post that can't be read keeps its last verified
+     * views, and a slow platform can't hold the request up for long.
+     */
+    private function recordFinalViews(Campaign $campaign): void
+    {
+        if ($campaign->type !== 'ripple' || ! config('social_oauth.sync.enabled', true)) {
+            return;
+        }
+
+        $views = app(ViewSyncService::class);
+        $stopAt = now()->addSeconds(self::FINAL_VIEW_CHECK_SECONDS);
+
+        $entries = $campaign->entries()
+            ->whereIn('status', ['live', 'approved'])
+            ->whereHas('platforms', fn ($q) => $q->whereNotNull('entry_platforms.posted_url'))
+            ->with('creator')
+            ->get();
+
+        foreach ($entries as $entry) {
+            if (now()->greaterThan($stopAt)) {
+                Log::warning('Final view check ran out of time before cancelling', ['campaign_id' => $campaign->id]);
+
+                return;
+            }
+
+            $views->syncEntry($entry);
+        }
+    }
+
+    /**
      * Mark the campaign cancelled and record the refund of its latest
      * deposit (what is not owed to creators), under the campaign's lock.
      *
@@ -371,6 +519,9 @@ final class CampaignService
             403,
             'This campaign cannot be cancelled.'
         );
+
+        $blocked = $this->cancelBlockedReason($campaign->fresh());
+        abort_if($blocked !== null, 403, (string) $blocked);
 
         // Same order as EscrowService::release(), which also locks deposits.
         $deposit = EscrowTransaction::where('campaign_id', $campaign->id)
@@ -676,6 +827,11 @@ final class CampaignService
         $ripple = $campaign->type === 'ripple' ? $campaign->rippleDetails : null;
         if ($ripple && bccomp((string) $ripple->initial_fee, (string) $ripple->total_budget, 2) > 0) {
             $errors[] = "The upfront fee per creator can't be more than the total campaign budget.";
+        }
+
+        // It would be closed at its deadline as soon as it went live.
+        if ($ripple && config('features.ripple_closing_refund') && $campaign->deadline?->isPast()) {
+            $errors[] = 'The deadline has passed. Choose a new one before publishing.';
         }
 
         if (! empty($errors)) {

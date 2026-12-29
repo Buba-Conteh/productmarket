@@ -1269,7 +1269,7 @@ export default function EditCampaign({
 
                 {/* Sticky bottom actions */}
                 <div className="sticky bottom-4 z-20 rounded-2xl border bg-background/95 px-4 py-3 shadow-md backdrop-blur-md">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <Button
                             variant="ghost"
                             size="sm"
@@ -1281,7 +1281,7 @@ export default function EditCampaign({
                                 Back to campaigns
                             </Link>
                         </Button>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             <Button
                                 variant="outline"
                                 onClick={save}

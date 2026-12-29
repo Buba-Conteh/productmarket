@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Jobs\AggregateCampaignAnalyticsJob;
 use App\Jobs\AggregateCreatorAnalyticsJob;
 use App\Jobs\EnforceDeadlinesJob;
+use App\Jobs\ProcessRippleClosingsJob;
 use App\Jobs\RefreshSocialTokensJob;
 use App\Jobs\ReleaseHeldPayoutsJob;
 use App\Jobs\ResolveContestDeadlineJob;
@@ -76,6 +77,14 @@ if ((bool) config('social_oauth.sync.enabled', true) || (bool) config('features.
         ->name('dispatch-contest-deadline-resolutions')
         ->withoutOverlapping();
 }
+
+// Always scheduled: it only finds campaigns the ripple_closing_refund feature
+// has touched, and refunds already promised must still be paid if it is
+// switched off.
+Schedule::job(new ProcessRippleClosingsJob)
+    ->hourlyAt(45)
+    ->name('process-ripple-closings')
+    ->withoutOverlapping();
 
 if ((bool) config('features.deadline_enforcement')) {
     Schedule::job(new EnforceDeadlinesJob)

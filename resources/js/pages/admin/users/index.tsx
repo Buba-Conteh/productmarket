@@ -241,15 +241,15 @@ export default function AdminUsersIndex({
                 <div className="flex flex-wrap items-center gap-3">
                     <form
                         onSubmit={handleSearch}
-                        className="flex items-center gap-2"
+                        className="flex w-full items-center gap-2 sm:w-auto"
                     >
-                        <div className="relative">
+                        <div className="relative flex-1 sm:flex-initial">
                             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 ref={searchRef}
                                 defaultValue={filters.search ?? ''}
                                 placeholder="Search name, email, company, phone…"
-                                className="w-72 pl-9"
+                                className="w-full pl-9 sm:w-72"
                             />
                         </div>
                         <Button type="submit" variant="secondary" size="sm">
@@ -720,11 +720,11 @@ export default function AdminUsersIndex({
 
                 {/* Pagination */}
                 {users.last_page > 1 && (
-                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                         <span>
                             Showing {users.from}–{users.to} of {users.total}
                         </span>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1">
                             {users.links.map((link, i) => (
                                 <Button
                                     key={i}

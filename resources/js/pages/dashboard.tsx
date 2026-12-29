@@ -158,7 +158,7 @@ function BrandDashboard({
             />
 
             {s && !s.subscription_active && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-yellow-200 bg-yellow-50 px-5 py-3.5 text-sm dark:border-yellow-900/50 dark:bg-yellow-950/30">
+                <div className="flex flex-col gap-3 rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-yellow-900/50 dark:bg-yellow-950/30">
                     <div className="flex items-center gap-2.5 text-yellow-800 dark:text-yellow-300">
                         <CreditCard className="size-4 shrink-0" />
                         <span>
@@ -348,13 +348,13 @@ function CreatorDashboard({
             </div>
 
             {s && (
-                <div className="flex items-center justify-between rounded-xl border border-border/60 bg-card px-5 py-3.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-sm sm:px-5">
                     <span className="text-muted-foreground">
                         Full payout history and Stripe status
                     </span>
                     <Link
                         href="/wallet"
-                        className="font-medium text-primary hover:underline"
+                        className="shrink-0 font-medium text-primary hover:underline"
                     >
                         View wallet →
                     </Link>

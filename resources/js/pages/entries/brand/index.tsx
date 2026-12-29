@@ -353,7 +353,7 @@ export default function BrandEntryReview({
                         className="lg:max-w-fit"
                     />
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -374,7 +374,7 @@ export default function BrandEntryReview({
                             value={filters.sort}
                             onValueChange={(sort) => navigate({ sort })}
                         >
-                            <SelectTrigger className="w-[150px]">
+                            <SelectTrigger className="w-full sm:w-[150px]">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

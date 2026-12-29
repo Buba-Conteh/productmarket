@@ -311,7 +311,7 @@ export default function AdminSettings({
 
                     <Separator />
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-sm text-muted-foreground">
                             Last updated:{' '}
                             {new Date(settings.updated_at).toLocaleString()}

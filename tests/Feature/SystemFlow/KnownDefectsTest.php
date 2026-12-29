@@ -78,8 +78,9 @@ it('GAP-02: picks the runner-up automatically and tells them they were not selec
  * GAP-03 (product decision; deadline enforcement off — the default). A
  * contest keeps taking entries after its deadline, the deadline job only
  * closes it (its view-ranking branch can never run, because contest entries
- * only go live after winning), and a closed contest cannot be cancelled — so
- * if the brand never picks, the prize stays in escrow indefinitely.
+ * only go live after winning), and an ended contest cannot be cancelled while
+ * entries await a decision — so if the brand never picks, the prize stays in
+ * escrow indefinitely.
  */
 it('GAP-03: holds a contest prize indefinitely when the brand never picks a winner', function () {
     $brand = Flow::brand();
@@ -94,15 +95,16 @@ it('GAP-03: holds a contest prize indefinitely when the brand never picks a winn
         ->and($campaign->entries()->where('status', 'pending_review')->count())->toBe(2)
         ->and(Payout::count())->toBe(0)
         ->and($campaign->escrowTransaction()->first()->status)->toBe('held');
-    Flow::expectAbort(403, 'This campaign cannot be cancelled.', fn () => $this->actingAs($brand)
+    Flow::expectAbort(403, 'This contest has ended and creators are waiting for a result. Pick a winner, or reject the remaining entries to get your prize money back.', fn () => $this->actingAs($brand)
         ->post(route('campaigns.brand.cancel', $campaign)));
 });
 
 /**
- * GAP-06 (product decision). Ripple campaigns never end on their own:
- * milestones keep being paid after the deadline and after the brand closes
- * the campaign, and a closed campaign cannot be cancelled to recover the
- * unspent budget (it has to be republished first).
+ * GAP-06 (product decision; ripple closing refund off — the default). Ripple
+ * campaigns never end on their own: milestones keep being paid after the
+ * deadline and after the brand closes the campaign, until the brand ends it.
+ * Ending pays the views reached so far and refunds the rest at once. With the
+ * feature on, see RippleClosingTest.
  */
 it('GAP-06: keeps paying ripple milestones after the deadline and after closing', function () {
     $brand = Flow::brand();
@@ -112,7 +114,7 @@ it('GAP-06: keeps paying ripple milestones after the deadline and after closing'
     $entry = Flow::submitEntry($creator, $campaign);
     Flow::approveRipple($brand, $entry);
     Flow::markLive($creator, $entry);
-    Flow::fakeTikTokViews(100_000, 200_000);
+    Flow::fakeTikTokViews(100_000, 200_000, 300_000);
 
     $campaign->update(['deadline' => now()->subDay()]);
     SyncAllLiveEntriesJob::dispatchSync();
@@ -122,6 +124,11 @@ it('GAP-06: keeps paying ripple milestones after the deadline and after closing'
     SyncAllLiveEntriesJob::dispatchSync();
     expect(Payout::where('payout_type', 'ripple_milestone')->count())->toBe(2);
 
-    Flow::expectAbort(403, 'This campaign cannot be cancelled.', fn () => $this->actingAs($brand)
-        ->post(route('campaigns.brand.cancel', $campaign)));
+    // $50 upfront and three $200 milestones are the creator's; $350 is unused.
+    Flow::cancel($brand, $campaign);
+    $escrow = $campaign->escrowTransaction()->first();
+    expect($campaign->fresh()->status)->toBe('cancelled')
+        ->and(Payout::where('payout_type', 'ripple_milestone')->count())->toBe(3)
+        ->and($escrow->total_released)->toBe('650.00')
+        ->and($escrow->total_refunded)->toBe('350.00');
 });

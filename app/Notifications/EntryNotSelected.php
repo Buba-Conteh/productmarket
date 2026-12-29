@@ -29,6 +29,15 @@ final class EntryNotSelected extends Notification implements ShouldQueue
     {
         $campaignTitle = $this->entry->campaign->title;
 
+        if ($this->entry->type !== 'contest') {
+            return (new MailMessage)
+                ->subject("Campaign ended — {$campaignTitle}")
+                ->greeting("Hi {$notifiable->name},")
+                ->line("**{$campaignTitle}** has ended and your entry was not selected.")
+                ->action('View Entry', url("/entries/{$this->entry->id}"))
+                ->line('Keep creating — we hope to see you in future campaigns!');
+        }
+
         return (new MailMessage)
             ->subject("Contest results — {$campaignTitle}")
             ->greeting("Hi {$notifiable->name},")
@@ -46,7 +55,9 @@ final class EntryNotSelected extends Notification implements ShouldQueue
             'entry_id' => $this->entry->id,
             'campaign_id' => $this->entry->campaign_id,
             'campaign_title' => $this->entry->campaign->title,
-            'message' => "A winner was selected for \"{$this->entry->campaign->title}\" — your entry was not chosen this time.",
+            'message' => $this->entry->type === 'contest'
+                ? "A winner was selected for \"{$this->entry->campaign->title}\" — your entry was not chosen this time."
+                : "\"{$this->entry->campaign->title}\" has ended and your entry was not selected.",
             'url' => "/entries/{$this->entry->id}",
         ];
     }

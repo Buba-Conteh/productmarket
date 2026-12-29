@@ -66,7 +66,7 @@ export default function NotificationPreferences({ preferences }: Props) {
                 />
                 <form onSubmit={submit} className="space-y-6">
                     {/* Column headers */}
-                    <div className="grid grid-cols-[1fr_80px_80px] gap-4 px-1 text-xs font-medium text-muted-foreground">
+                    <div className="grid grid-cols-[1fr_52px_52px] gap-2 px-1 text-xs font-medium text-muted-foreground sm:grid-cols-[1fr_80px_80px] sm:gap-4">
                         <span>Event</span>
                         <span className="text-center">In-app</span>
                         <span className="text-center">Email</span>
@@ -76,10 +76,10 @@ export default function NotificationPreferences({ preferences }: Props) {
                         {data.preferences.map((pref, i) => (
                             <div
                                 key={pref.type}
-                                className="grid grid-cols-[1fr_80px_80px] items-center gap-4 px-1"
+                                className="grid grid-cols-[1fr_52px_52px] items-center gap-2 px-1 sm:grid-cols-[1fr_80px_80px] sm:gap-4"
                             >
-                                <div className="flex items-center gap-2">
-                                    <Bell className="h-4 w-4 text-muted-foreground" />
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <Bell className="h-4 w-4 shrink-0 text-muted-foreground" />
                                     <Label
                                         htmlFor={`inapp-${pref.type}`}
                                         className="cursor-pointer text-sm font-normal"

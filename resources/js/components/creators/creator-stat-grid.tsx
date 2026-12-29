@@ -69,7 +69,7 @@ export function CreatorStatGrid({ totals, variant = 'inline' }: Props) {
     }
 
     return (
-        <dl className="grid grid-cols-4 gap-2">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {stats.slice(0, 4).map((stat) => (
                 <div key={stat.key} className="min-w-0">
                     <dt className="truncate text-[11px] text-muted-foreground">

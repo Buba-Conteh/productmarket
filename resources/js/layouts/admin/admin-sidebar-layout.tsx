@@ -11,7 +11,7 @@ export default function AdminSidebarLayout({
     return (
         <AppShell variant="sidebar">
             <AdminSidebar />
-            <AppContent variant="sidebar" className="overflow-x-hidden">
+            <AppContent variant="sidebar" className="overflow-x-clip">
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 {children}
             </AppContent>

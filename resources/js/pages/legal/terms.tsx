@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 
-const LAST_UPDATED = 'December 11, 2026';
+const LAST_UPDATED = 'December 28, 2026';
 
 const sections = [
     {
@@ -17,11 +17,11 @@ const sections = [
     },
     {
         title: '4. Accounts',
-        body: `You are responsible for maintaining the confidentiality of your login credentials and for all activities that occur under your account. Notify us immediately at support@trendko.com if you suspect unauthorised access. We reserve the right to terminate accounts that violate these Terms.`,
+        body: `You are responsible for maintaining the confidentiality of your login credentials and for all activities that occur under your account. Notify us immediately at info@trendnko.com if you suspect unauthorised access. We reserve the right to terminate accounts that violate these Terms.`,
     },
     {
         title: '5. Brand Subscriptions & Payments',
-        body: `Brands must subscribe to a paid plan (Starter, Growth, or Scale) to create active campaigns. Subscription fees are billed monthly or annually via Stripe and are non-refundable except as required by law. Campaign budgets are held in escrow via Stripe and released only upon payout triggers defined by campaign type. Unused Ripple budgets are refunded to the brand upon campaign closure.`,
+        body: `Brands must subscribe to a paid plan (Starter, Growth, or Scale) to create active campaigns. Subscription fees are billed monthly or annually via Stripe and are non-refundable except as required by law. Campaign budgets are held in escrow via Stripe and released only upon payout triggers defined by campaign type. Unused campaign budgets are refunded to the brand when a campaign completes or is cancelled, after all earned payouts and accepted creator commitments are settled. When a Ripple campaign closes, whether the brand closes it or it reaches its deadline, live posts keep earning for a further period, currently 14 days, before the campaign completes and any unused budget is refunded. A contest that has ended cannot be cancelled while entries are awaiting the brand's decision.`,
     },
     {
         title: '6. Creator Plans & Earnings',
@@ -63,7 +63,7 @@ Ad usage rights (ownership transfer). A brand may mark a campaign as requiring a
     },
     {
         title: '15. Contact',
-        body: `Questions about these Terms? Email us at info@trendnko.com or write to: Trendnko, 4009 Cane Garden Dr, Raleigh, NC US.`,
+        body: `Questions about these Terms? Email us at info@trendnko.com or write to: Trendko, 4009 Cane Garden Dr, Raleigh, NC US.`,
     },
 ];
 

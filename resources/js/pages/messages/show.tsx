@@ -111,15 +111,15 @@ export default function MessagesShow({
                     <div className="flex items-center gap-3">
                         <Link
                             href="/messages"
-                            className="text-muted-foreground hover:text-foreground"
+                            className="shrink-0 text-muted-foreground hover:text-foreground"
                         >
                             <ArrowLeft className="h-5 w-5" />
                         </Link>
-                        <div>
-                            <p className="font-semibold">
+                        <div className="min-w-0">
+                            <p className="truncate font-semibold">
                                 {thread.other_party.name}
                             </p>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="truncate text-xs text-muted-foreground">
                                 {thread.campaign_title}
                             </p>
                         </div>
@@ -151,7 +151,7 @@ export default function MessagesShow({
                                         : 'rounded-bl-sm bg-muted',
                                 )}
                             >
-                                <p className="whitespace-pre-wrap">
+                                <p className="break-words whitespace-pre-wrap">
                                     {message.body}
                                 </p>
                                 <p

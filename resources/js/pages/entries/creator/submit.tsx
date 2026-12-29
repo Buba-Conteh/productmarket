@@ -1170,8 +1170,8 @@ export default function SubmitEntry({
 
                 {/* Sticky bottom footer */}
                 <div className="sticky bottom-4 z-20 rounded-2xl border bg-background/95 px-4 py-3 shadow-md backdrop-blur-md">
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 type="button"
                                 variant="outline"

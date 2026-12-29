@@ -41,11 +41,11 @@ const sections = [
     },
     {
         title: '10. Security',
-        body: `We implement industry-standard safeguards including TLS encryption in transit, AES-256 encryption at rest for sensitive fields (OAuth tokens), bcrypt password hashing, and regular security reviews. No system is 100% secure. If you discover a security vulnerability, please disclose it responsibly to security@trendko.com.`,
+        body: `We implement industry-standard safeguards including TLS encryption in transit, AES-256 encryption at rest for sensitive fields (OAuth tokens), bcrypt password hashing, and regular security reviews. No system is 100% secure. If you discover a security vulnerability, please disclose it responsibly to info@trendnko.com.`,
     },
     {
         title: '11. Your Rights',
-        body: `Depending on your jurisdiction, you may have rights to: access the personal data we hold about you; correct inaccurate data; request deletion of your data ("right to be forgotten"); object to or restrict certain processing; data portability (receive your data in a machine-readable format); and withdraw consent at any time where processing is based on consent. To exercise any of these rights, email privacy@trendko.com. We will respond within 30 days.`,
+        body: `Depending on your jurisdiction, you may have rights to: access the personal data we hold about you; correct inaccurate data; request deletion of your data ("right to be forgotten"); object to or restrict certain processing; data portability (receive your data in a machine-readable format); and withdraw consent at any time where processing is based on consent. To exercise any of these rights, email info@trendnko.com. We will respond within 30 days.`,
     },
     {
         title: '12. International Transfers',
@@ -53,7 +53,7 @@ const sections = [
     },
     {
         title: '13. Children',
-        body: `The Platform is not directed at children under 18. We do not knowingly collect personal data from anyone under 18. If you believe a minor has created an account, contact us at privacy@trendko.com and we will delete the data promptly.`,
+        body: `The Platform is not directed at children under 18. We do not knowingly collect personal data from anyone under 18. If you believe a minor has created an account, contact us at info@trendnko.com and we will delete the data promptly.`,
     },
     {
         title: '14. Changes to This Policy',

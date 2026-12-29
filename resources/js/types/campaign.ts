@@ -43,7 +43,18 @@ export type RippleDetails = {
     max_payout_per_creator: string | null;
     total_budget: string;
     budget_spent: string;
+    /** Set while a closed campaign's live posts still earn. */
+    earning_ends_at?: string | null;
+    /** The refund of the unused budget; only sent to the brand. */
+    closing_refund_amount?: string | null;
+    closing_refunded_at?: string | null;
 };
+
+/**
+ * Where a closed Ripple campaign stands: posts still earn, a hired creator
+ * still has to deliver, or the final view check and refund are under way.
+ */
+export type RippleClosingStage = 'earning' | 'products' | 'finishing';
 
 export type PitchDetails = {
     id: string;

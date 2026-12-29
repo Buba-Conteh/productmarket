@@ -100,23 +100,21 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                     <Link
                         href={dashboard()}
                         prefetch
-                        className="flex items-center space-x-2"
+                        className="flex min-w-0 items-center space-x-2"
                     >
                         <img
                             src="/logo/trendko_logo_light.svg"
                             alt="Trendko"
                             width={220}
                             height={96}
-                            className="block w-auto dark:hidden"
-                            style={{ height: '96px' }}
+                            className="block h-12 w-auto max-w-[140px] object-contain sm:h-16 sm:max-w-none dark:hidden"
                         />
                         <img
                             src="/logo/trendko_logo_dark.svg"
                             alt="Trendko"
                             width={220}
                             height={96}
-                            className="hidden w-auto dark:block"
-                            style={{ height: '96px' }}
+                            className="hidden h-12 w-auto max-w-[140px] object-contain sm:h-16 sm:max-w-none dark:block"
                         />
                     </Link>
 
@@ -154,7 +152,7 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                         </NavigationMenu>
                     </div>
 
-                    <div className="ml-auto flex items-center space-x-2">
+                    <div className="ml-auto flex shrink-0 items-center space-x-2">
                         <div className="relative flex items-center space-x-1">
                             <NotificationBell />
                         </div>
@@ -186,7 +184,7 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
             </div>
             {breadcrumbs.length > 1 && (
                 <div className="flex w-full border-b border-sidebar-border/70">
-                    <div className="mx-auto flex h-12 w-full items-center justify-start px-4 text-neutral-500 md:max-w-7xl">
+                    <div className="mx-auto flex min-h-12 w-full items-center justify-start px-4 py-2 text-neutral-500 md:max-w-7xl">
                         <Breadcrumbs breadcrumbs={breadcrumbs} />
                     </div>
                 </div>

@@ -47,7 +47,7 @@ export default function ContentLibrary({ videos, campaigns, filters }: Props) {
                             value={filters.campaign ?? ALL}
                             onValueChange={filterByCampaign}
                         >
-                            <SelectTrigger className="w-60">
+                            <SelectTrigger className="w-full sm:w-60">
                                 <SelectValue placeholder="All campaigns" />
                             </SelectTrigger>
                             <SelectContent>

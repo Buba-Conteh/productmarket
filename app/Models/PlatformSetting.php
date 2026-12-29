@@ -29,7 +29,8 @@ final class PlatformSetting extends Model
 
     /**
      * Timer lengths (days) admins control; brands can never change them.
-     * Defaults follow JoinBrands' published timers.
+     * Defaults follow JoinBrands' published timers, except
+     * ripple_earning_days, which is ours.
      */
     public const DEADLINE_FIELDS = [
         'product_request_review_days',
@@ -40,6 +41,7 @@ final class PlatformSetting extends Model
         'max_campaign_days',
         'winner_selection_days',
         'winner_fallback_days',
+        'ripple_earning_days',
     ];
 
     public const DEADLINE_DEFAULTS = [
@@ -51,6 +53,7 @@ final class PlatformSetting extends Model
         'max_campaign_days' => 90,
         'winner_selection_days' => 7,
         'winner_fallback_days' => 14,
+        'ripple_earning_days' => 14,
     ];
 
     protected function casts(): array

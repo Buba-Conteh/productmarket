@@ -35,13 +35,13 @@ export default function OnboardingWizardLayout({
             </header>
 
             {steps.length > 0 && (
-                <nav className="flex justify-center border-b px-6 py-4">
+                <nav className="flex justify-center overflow-x-auto border-b px-4 py-4 sm:px-6">
                     <ol className="flex items-center gap-2">
                         {steps.map((step, index) => (
                             <li key={step.label} className="flex items-center">
                                 <div className="flex items-center gap-2">
                                     <span
-                                        className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium transition-colors ${
+                                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors ${
                                             index < currentStep
                                                 ? 'bg-primary text-primary-foreground'
                                                 : index === currentStep
@@ -67,7 +67,7 @@ export default function OnboardingWizardLayout({
                                 </div>
                                 {index < steps.length - 1 && (
                                     <div
-                                        className={`mx-3 h-px w-8 sm:w-12 ${
+                                        className={`mx-2 h-px w-6 shrink-0 sm:mx-3 sm:w-12 ${
                                             index < currentStep
                                                 ? 'bg-primary'
                                                 : 'bg-muted-foreground/30'

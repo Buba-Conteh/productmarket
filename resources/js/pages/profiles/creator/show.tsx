@@ -385,7 +385,7 @@ export default function CreatorProfileShow({
                     }
                 }}
             >
-                <DialogContent className="overflow-hidden p-0 sm:max-w-sm">
+                <DialogContent className="overflow-hidden p-0 sm:max-w-sm sm:p-0">
                     <DialogHeader className="border-b px-4 py-3">
                         <DialogTitle className="truncate pr-6 text-sm font-semibold">
                             {activeHighlight?.title ?? creator.display_name}

@@ -14,12 +14,14 @@ export function TrackingDetails({ fulfillment: f }: Props) {
     return (
         <div className="flex gap-3 rounded-lg border p-3 text-sm">
             <Truck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div className="space-y-0.5">
+            <div className="min-w-0 space-y-0.5">
                 <p className="font-medium">
                     {f.carrier ?? 'Carrier not given'}
                 </p>
                 {f.tracking_number && (
-                    <p className="font-mono text-xs">{f.tracking_number}</p>
+                    <p className="font-mono text-xs break-all">
+                        {f.tracking_number}
+                    </p>
                 )}
                 <p className="text-xs text-muted-foreground">
                     Shipped {formatShortDate(f.shipped_at)}

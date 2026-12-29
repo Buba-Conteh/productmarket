@@ -130,51 +130,54 @@ export default function SocialAccounts({
                                     !isConnected
                                 }
                             >
-                                <div className="flex items-center gap-4 rounded-xl border p-4">
-                                    {/* Platform icon */}
-                                    <div
-                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${meta.iconClass}`}
-                                    >
-                                        {meta.name[0]}
-                                    </div>
-
-                                    {/* Info */}
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-2">
-                                            <p className="text-sm font-medium">
-                                                {meta.name}
-                                            </p>
-                                            {isConnected && (
-                                                <span className="flex items-center gap-1 text-xs text-emerald-600">
-                                                    <CheckCircle2 className="size-3" />
-                                                    Connected
-                                                </span>
-                                            )}
+                                <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:gap-4">
+                                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                                        {/* Platform icon */}
+                                        <div
+                                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${meta.iconClass}`}
+                                        >
+                                            {meta.name[0]}
                                         </div>
 
-                                        {isConnected && account ? (
-                                            <div className="mt-0.5 space-y-0.5">
-                                                <p className="text-xs font-medium text-foreground">
-                                                    @{account.handle}
+                                        {/* Info */}
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-2">
+                                                <p className="text-sm font-medium">
+                                                    {meta.name}
                                                 </p>
-                                                <SocialStatChips
-                                                    account={{
-                                                        ...account,
-                                                        engagement_rate: null,
-                                                    }}
-                                                    showSyncedAt
-                                                />
+                                                {isConnected && (
+                                                    <span className="flex items-center gap-1 text-xs text-emerald-600">
+                                                        <CheckCircle2 className="size-3" />
+                                                        Connected
+                                                    </span>
+                                                )}
                                             </div>
-                                        ) : (
-                                            <p className="mt-0.5 text-xs text-muted-foreground">
-                                                {meta.description}
-                                            </p>
-                                        )}
+
+                                            {isConnected && account ? (
+                                                <div className="mt-0.5 space-y-0.5">
+                                                    <p className="truncate text-xs font-medium text-foreground">
+                                                        @{account.handle}
+                                                    </p>
+                                                    <SocialStatChips
+                                                        account={{
+                                                            ...account,
+                                                            engagement_rate:
+                                                                null,
+                                                        }}
+                                                        showSyncedAt
+                                                    />
+                                                </div>
+                                            ) : (
+                                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                                    {meta.description}
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
 
                                     {/* Action */}
                                     {isConnected ? (
-                                        <div className="flex shrink-0 items-center gap-1">
+                                        <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                                             <Button
                                                 variant="ghost"
                                                 size="sm"

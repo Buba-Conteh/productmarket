@@ -266,45 +266,52 @@ export default function AdminAnalytics({
                                     No paid commissions yet.
                                 </p>
                             ) : (
-                                <div className="flex items-center gap-6">
-                                    <ResponsiveContainer
-                                        width="50%"
-                                        height={200}
-                                    >
-                                        <PieChart>
-                                            <Pie
-                                                data={commission_by_type}
-                                                dataKey="commission"
-                                                nameKey="type"
-                                                cx="50%"
-                                                cy="50%"
-                                                outerRadius={80}
-                                                label={({ name, percent }) =>
-                                                    `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
-                                                }
-                                                labelLine={false}
-                                            >
-                                                {commission_by_type.map(
-                                                    (entry) => (
-                                                        <Cell
-                                                            key={entry.type}
-                                                            fill={
-                                                                TYPE_COLORS[
-                                                                    entry.type
-                                                                ] ?? '#6366f1'
-                                                            }
-                                                        />
-                                                    ),
-                                                )}
-                                            </Pie>
-                                            <Tooltip
-                                                formatter={(v) =>
-                                                    fmt(Number(v))
-                                                }
-                                            />
-                                        </PieChart>
-                                    </ResponsiveContainer>
-                                    <div className="flex-1 space-y-3">
+                                <div className="flex flex-col items-center gap-6 sm:flex-row">
+                                    <div className="w-full sm:w-1/2">
+                                        <ResponsiveContainer
+                                            width="100%"
+                                            height={200}
+                                        >
+                                            <PieChart>
+                                                <Pie
+                                                    data={commission_by_type}
+                                                    dataKey="commission"
+                                                    nameKey="type"
+                                                    cx="50%"
+                                                    cy="50%"
+                                                    outerRadius={80}
+                                                    label={({
+                                                        name,
+                                                        percent,
+                                                    }) =>
+                                                        `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
+                                                    }
+                                                    labelLine={false}
+                                                >
+                                                    {commission_by_type.map(
+                                                        (entry) => (
+                                                            <Cell
+                                                                key={entry.type}
+                                                                fill={
+                                                                    TYPE_COLORS[
+                                                                        entry
+                                                                            .type
+                                                                    ] ??
+                                                                    '#6366f1'
+                                                                }
+                                                            />
+                                                        ),
+                                                    )}
+                                                </Pie>
+                                                <Tooltip
+                                                    formatter={(v) =>
+                                                        fmt(Number(v))
+                                                    }
+                                                />
+                                            </PieChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                    <div className="w-full flex-1 space-y-3">
                                         {commission_by_type.map((row) => (
                                             <div
                                                 key={row.type}
@@ -400,7 +407,7 @@ export default function AdminAnalytics({
                                 </p>
                             ) : (
                                 <div className="space-y-1">
-                                    <div className="mb-3 grid grid-cols-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                    <div className="mb-3 grid grid-cols-3 gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                         <span>Plan</span>
                                         <span className="text-center">
                                             Subscribers
@@ -412,11 +419,11 @@ export default function AdminAnalytics({
                                     {brandPlans.map((p, i) => (
                                         <div
                                             key={p.plan}
-                                            className="grid grid-cols-3 items-center rounded-lg px-2 py-2 hover:bg-muted/50"
+                                            className="grid grid-cols-3 items-center gap-2 rounded-lg px-2 py-2 hover:bg-muted/50"
                                         >
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex min-w-0 items-center gap-2">
                                                 <span
-                                                    className="h-2.5 w-2.5 rounded-full"
+                                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
                                                     style={{
                                                         background:
                                                             PIE_COLORS[
@@ -425,7 +432,7 @@ export default function AdminAnalytics({
                                                             ],
                                                     }}
                                                 />
-                                                <span className="text-sm font-medium">
+                                                <span className="truncate text-sm font-medium">
                                                     {PLAN_LABELS[p.plan] ??
                                                         p.plan}
                                                 </span>
@@ -454,7 +461,7 @@ export default function AdminAnalytics({
                                 </p>
                             ) : (
                                 <div className="space-y-1">
-                                    <div className="mb-3 grid grid-cols-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                    <div className="mb-3 grid grid-cols-3 gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                         <span>Plan</span>
                                         <span className="text-center">
                                             Subscribers
@@ -466,11 +473,11 @@ export default function AdminAnalytics({
                                     {creatorPlans.map((p, i) => (
                                         <div
                                             key={p.plan}
-                                            className="grid grid-cols-3 items-center rounded-lg px-2 py-2 hover:bg-muted/50"
+                                            className="grid grid-cols-3 items-center gap-2 rounded-lg px-2 py-2 hover:bg-muted/50"
                                         >
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex min-w-0 items-center gap-2">
                                                 <span
-                                                    className="h-2.5 w-2.5 rounded-full"
+                                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
                                                     style={{
                                                         background:
                                                             PIE_COLORS[
@@ -479,7 +486,7 @@ export default function AdminAnalytics({
                                                             ],
                                                     }}
                                                 />
-                                                <span className="text-sm font-medium">
+                                                <span className="truncate text-sm font-medium">
                                                     {PLAN_LABELS[p.plan] ??
                                                         p.plan}
                                                 </span>
